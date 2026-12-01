@@ -3,6 +3,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   SafeAreaView,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -201,14 +202,14 @@ function NavigationView({
 }) {
   const { theme, panel, scale } = useDisplay();
   return (
-    <View style={styles.stack}>
+    <ScrollView style={styles.body} contentContainerStyle={styles.stack}>
       <View
         accessible
         accessibilityRole="text"
         accessibilityLabel={`Headed to ${destination}`}
         style={[styles.pill, panel]}
       >
-        <Text style={[styles.pillText, scaled(22, scale)]}>Headed to: {destination}</Text>
+        <Text style={[styles.pillText, scaled(22, scale)]} maxFontSizeMultiplier={1.4}>Headed to: {destination}</Text>
       </View>
 
       <View
@@ -226,18 +227,18 @@ function NavigationView({
         accessibilityLabel={instruction.replace(/\n/g, ". ")}
         style={[styles.pill, panel, styles.instructionRaised]}
       >
-        <Text style={[styles.instructionText, scaled(22, scale)]}>{instruction}</Text>
+        <Text style={[styles.instructionText, scaled(22, scale)]} maxFontSizeMultiplier={1.4}>{instruction}</Text>
       </View>
 
       {note ? <Text style={styles.navigationNote}>{note}</Text> : null}
 
       <SpeakerControl
         label="Speak"
-        hint="Double tap to hear the directions again."
+        hint="Reads the directions again."
         onPress={onRepeatPress}
         prominent
       />
-    </View>
+    </ScrollView>
   );
 }
 
@@ -268,18 +269,25 @@ function SosView({
           : "SOS\nPlease Respond";
 
   return (
-    <View style={styles.stack}>
+    <ScrollView
+      style={styles.body}
+      contentContainerStyle={styles.stack}
+      // Keeps VoiceOver on the SOS controls while the alert is open.
+      accessibilityViewIsModal
+    >
       <View style={styles.glyphArea}>
         <TouchableOpacity
           accessible
-          accessibilityRole="alert"
-          accessibilityLiveRegion="assertive"
-          accessibilityLabel="SOS. Double tap to hear the alert again."
+          accessibilityRole="button"
+          accessibilityLabel="SOS alert"
+          accessibilityHint="Reads the alert again."
           onPress={onRepeatPress}
           activeOpacity={0.9}
           style={[styles.sosBadge, { backgroundColor: theme.sosBadge }]}
         >
-          <Text style={styles.sosBadgeText}>SOS</Text>
+          <Text style={styles.sosBadgeText} maxFontSizeMultiplier={1}>
+            SOS
+          </Text>
         </TouchableOpacity>
       </View>
 
@@ -287,7 +295,7 @@ function SosView({
         {state.phase === "called" ? (
           <Text style={styles.demoBadge}>DEMO ONLY</Text>
         ) : null}
-        <Text style={[styles.instructionText, scaled(22, scale)]}>{headline}</Text>
+        <Text style={[styles.instructionText, scaled(22, scale)]} maxFontSizeMultiplier={1.4}>{headline}</Text>
       </View>
 
       {state.phase === "confirm" ? (
@@ -312,7 +320,7 @@ function SosView({
       <Text style={styles.sosListening} accessibilityElementsHidden>
         {listening && counting ? "Listening: say I'm okay" : ""}
       </Text>
-    </View>
+    </ScrollView>
   );
 }
 
@@ -548,7 +556,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   stack: {
-    flex: 1,
+    flexGrow: 1,
     paddingHorizontal: 28,
     paddingBottom: 24,
     alignItems: "center",
@@ -575,6 +583,7 @@ const styles = StyleSheet.create({
   },
   glyphArea: {
     flex: 1,
+    minHeight: 190,
     width: "100%",
     alignItems: "center",
     justifyContent: "center",
