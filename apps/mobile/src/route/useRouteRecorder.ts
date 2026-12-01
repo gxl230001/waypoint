@@ -3,8 +3,8 @@ import { AppState } from "react-native";
 import * as Location from "expo-location";
 import { Pedometer } from "expo-sensors";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
-import * as Speech from "expo-speech";
-import * as Haptics from "expo-haptics";
+import { cue } from "../services/haptics";
+import { speak } from "../services/speech";
 import { RouteSegmenter } from "./core";
 import { saveRoute } from "./storage";
 import type { Route, SaveRouteResult } from "./types";
@@ -60,23 +60,6 @@ export function useRouteRecorder(
   const pedometerSubRef = useRef<{ remove: () => void } | null>(null);
   const onRouteSavedRef = useRef(onRouteSaved);
   onRouteSavedRef.current = onRouteSaved;
-
-  const speak = (text: string) => {
-    try {
-      Speech.stop();
-      Speech.speak(text);
-    } catch {
-      /* ignore speech error */
-    }
-  };
-
-  const haptic = (type: Haptics.NotificationFeedbackType) => {
-    try {
-      void Haptics.notificationAsync(type);
-    } catch {
-      /* ignore haptic error */
-    }
-  };
 
   // Setup live compass listener (runs always while panel is active so accuracy is known)
   useEffect(() => {
@@ -179,16 +162,16 @@ export function useRouteRecorder(
         setSaveError(null);
         onRouteSavedRef.current?.(result.route);
         if (isInterrupted) {
-          speak("Recording interrupted and saved.");
-          haptic(Haptics.NotificationFeedbackType.Warning);
+          speak("Recording interrupted and saved.", "direction");
+          cue("warning");
         } else {
-          speak(`Route saved: ${result.route.name}, ${totalSteps} steps in ${legs.length} legs.`);
-          haptic(Haptics.NotificationFeedbackType.Success);
+          speak(`Route saved: ${result.route.name}, ${totalSteps} steps in ${legs.length} legs.`, "direction");
+          cue("confirm");
         }
       } else {
         setSaveError(result.error);
-        speak(`Failed to save route: ${result.error}`);
-        haptic(Haptics.NotificationFeedbackType.Error);
+        speak(`Failed to save route: ${result.error}`, "direction");
+        cue("warning");
       }
 
       segmenterRef.current = null;
@@ -207,7 +190,7 @@ export function useRouteRecorder(
     if (!isAvail) {
       const err = "Pedometer is not available on this device.";
       setPermissionError(err);
-      speak(err);
+      speak(err, "direction");
       return { ok: false, error: err };
     }
 
@@ -215,14 +198,14 @@ export function useRouteRecorder(
     if (!perm.granted) {
       const err = "Motion permission is required to count steps.";
       setPermissionError(err);
-      speak(err);
+      speak(err, "direction");
       return { ok: false, error: err };
     }
 
     if (!isCalibrated) {
       const warn = "Wave the phone in a figure 8 to calibrate the compass first.";
       setCalibrationMessage(warn);
-      speak(warn);
+      speak(warn, "direction");
       return { ok: false, error: warn };
     }
 
@@ -265,8 +248,8 @@ export function useRouteRecorder(
       legsCount: 1,
     });
 
-    speak(`Recording route ${routeNameRef.current}. Walk normally holding the phone upright.`);
-    haptic(Haptics.NotificationFeedbackType.Success);
+    speak(`Recording route ${routeNameRef.current}. Walk normally holding the phone upright.`, "direction");
+    cue("confirm");
 
     return { ok: true };
   };
@@ -274,8 +257,8 @@ export function useRouteRecorder(
   const markTurn = () => {
     if (!isRecordingRef.current || !segmenterRef.current) return;
     segmenterRef.current.markTurn(liveHeadingRef.current);
-    speak("Turn marked.");
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    speak("Turn marked.", "direction");
+    cue("confirm");
   };
 
   const markLandmark = (label: string) => {
@@ -283,8 +266,8 @@ export function useRouteRecorder(
     const cleanLabel = label.trim();
     if (!cleanLabel) return;
     segmenterRef.current.markLandmark(cleanLabel);
-    speak(`Landmark marked: ${cleanLabel}`);
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    speak(`Landmark marked: ${cleanLabel}`, "direction");
+    cue("straight");
   };
 
   const markEnd = async (): Promise<SaveRouteResult | null> => {
@@ -298,8 +281,8 @@ export function useRouteRecorder(
     isRecordingRef.current = false;
     setIsRecording(false);
     segmenterRef.current = null;
-    speak("Route recording cancelled.");
-    haptic(Haptics.NotificationFeedbackType.Warning);
+    speak("Route recording cancelled.", "direction");
+    cue("warning");
   };
 
   // Backgrounding safety: save as interrupted like IMU recorder
