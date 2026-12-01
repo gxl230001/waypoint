@@ -2,9 +2,17 @@
 
 A mobile navigation assistance MVP for blind and low-vision users.
 
-The current demo includes a React Native mobile app built with Expo and a FastAPI backend. It supports demo navigation controls, basic speech and haptic feedback, labeled IMU data collection (saved as CSV on the phone, optionally uploaded to the backend), and backend health checks.
+The current demo includes a React Native mobile app built with Expo and a FastAPI backend. It supports:
 
-**Note:** Real route guidance, obstacle detection, and trained IMU model inference are not implemented yet.
+- voice commands (hold to talk, transcribed on the backend with Whisper)
+- a sensor-checked demo route (10 steps, turn right, 3 steps) with speech and haptics
+- fall detection with an SOS flow
+- **camera-based obstacle warnings**: the phone streams frames to the backend, which runs a YOLOX object detector, and the phone speaks and vibrates warnings for people and objects in the walking path
+- labeled IMU data collection (saved as CSV on the phone, optionally uploaded to the backend)
+
+**Note:** Real map-based route guidance is not implemented yet. Obstacle detection does not recognize stairs, curbs, poles or drop-offs (see [docs/obstacle_detection.md](docs/obstacle_detection.md)). It never replaces a cane or guide dog.
+
+**Quick start for a demo:** see [section 7](#7-demo-walkthrough).
 
 ## 1. Project Structure
 
@@ -16,15 +24,29 @@ waypoint/
 │       ├── app.json
 │       ├── .env.example
 │       └── src/
-│           ├── components/ActionButton.tsx
-│           └── imu/         # IMU recording: recorder hook, CSV, storage, upload, UI panel
+│           ├── components/      # shared buttons and toggles
+│           ├── fall/            # fall detection
+│           ├── imu/             # IMU recording: recorder hook, CSV, storage, upload, UI panel
+│           ├── navigation/      # sensor-checked demo route
+│           ├── obstacles/       # camera streaming, obstacle announcements
+│           ├── screens/         # user view
+│           ├── services/        # speech queue, haptic cues
+│           ├── settings/        # persisted user settings
+│           └── voice/           # hold-to-talk and command parsing
 ├── backend/             # FastAPI backend
-│   ├── main.py
+│   ├── main.py          # app + startup (loads the vision model once)
 │   ├── routers/
-│   │   └── imu.py       # POST /api/v1/imu/recordings
-│   ├── tests/           # pytest suite for the upload endpoint
+│   │   ├── imu.py       # POST /api/v1/imu/recordings
+│   │   ├── vision.py    # obstacle detection: /api/v1/vision/{status,detect,stream}
+│   │   └── voice.py     # POST /api/v1/voice/transcribe
+│   ├── vision/          # YOLOX ONNX inference, tracking, walking-path priority
+│   ├── scripts/         # model download and benchmark
+│   ├── models/          # fall model (committed); vision/ is downloaded, git-ignored
+│   ├── tests/
 │   ├── requirements.txt
 │   └── requirements-dev.txt
+├── contracts/           # API contracts shared by app and backend
+├── docs/                # design docs (obstacle_detection.md)
 ├── ml/
 │   └── data/
 │       ├── raw/         # uploaded recordings (git-ignored, append-only)
@@ -70,19 +92,12 @@ From the repository root:
 ```bash
 cd apps/mobile
 npm install
-npx expo install
 ```
 
-Install the Expo packages used by the application:
-
-```bash
-npx expo install expo-haptics expo-sensors expo-speech expo-file-system expo-sharing expo-keep-awake
-```
-
-`expo-file-system`, `expo-sharing` and `expo-keep-awake` are used by IMU data
-collection. The file code uses the `File` / `Directory` / `Paths` API of
-`expo-file-system`, which is the default API in Expo SDK 54 and newer. Check
-your SDK with `npx expo --version` or the `expo` entry in `package.json`.
+`package.json` already lists every Expo package the app uses (camera, audio,
+haptics, sensors, speech, file system, sharing, keep-awake), pinned to Expo
+SDK 58, so `npm install` is enough. Everything runs in Expo Go; no
+development build is needed.
 
 ### Configure Environment Variables
 
@@ -116,7 +131,7 @@ ipconfig getifaddr en0
 
 - Do not use `localhost` or `127.0.0.1` for the API URL on your iPhone. Those addresses refer to the phone itself.
 - Your phone and computer should be on the same reachable Wi-Fi network.
-- The computer's firewall must allow incoming connections on port `8000`.
+- The computer's firewall must allow incoming connections on port `8000` (macOS asks the first time the backend starts; choose Allow).
 - If your IP address changes, update `.env` and restart Expo.
 - Variables prefixed with `EXPO_PUBLIC_` are included in the client bundle. Never put passwords, private API keys, or other secrets in them.
 - Keep `.env` local and untracked. Commit `.env.example`, not `.env`.
@@ -152,17 +167,32 @@ python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-If `requirements.txt` does not exist in the repository yet, install FastAPI directly:
+Download the obstacle detection model (YOLOX-S, Apache-2.0, 36 MB, checked
+against a pinned SHA-256; not committed to Git):
 
 ```bash
-pip install "fastapi[standard]"
+python scripts/download_vision_models.py --samples
 ```
 
-Start the backend:
+Start the backend. On an Apple Silicon Mac, use Core ML (about 3.6× faster):
+
+```bash
+WAYPOINT_VISION_PROVIDERS=CoreMLExecutionProvider fastapi dev main.py --host 0.0.0.0 --port 8000
+```
+
+On any other machine, use the CPU (the default):
 
 ```bash
 fastapi dev main.py --host 0.0.0.0 --port 8000
 ```
+
+The startup log should include a line like
+`[vision] loaded yolox_s (640x640) on CoreMLExecutionProvider`.
+`--host 0.0.0.0` is required so the iPhone can reach it.
+
+If the model file is missing, the backend still starts and
+`/api/v1/vision/status` explains what to run. See
+[docs/obstacle_detection.md](docs/obstacle_detection.md) for all settings.
 
 Keep this terminal running while using the mobile application.
 
@@ -171,6 +201,7 @@ Keep this terminal running while using the mobile application.
 Open these URLs on your development computer:
 
 - Health check: http://127.0.0.1:8000/health
+- Obstacle detection status: http://127.0.0.1:8000/api/v1/vision/status (should show `"enabled": true`)
 - Interactive API documentation: http://127.0.0.1:8000/docs
 
 The health check should return:
@@ -202,6 +233,8 @@ npx expo start --lan
 Then:
 
 1. Ensure your iPhone and development computer are on the same reachable Wi-Fi network.
+   Obstacle detection streams camera frames over a WebSocket to `EXPO_PUBLIC_API_URL`,
+   so the backend must be reachable from the phone (a tunnel only covers Expo itself).
 2. Open Expo Go on the iPhone.
 3. Scan the newly generated QR code.
 4. Wait for the app to load.
@@ -214,21 +247,77 @@ npx expo start --tunnel
 
 The tunnel may help with the Expo development server connection. The FastAPI backend still needs to be reachable from the phone using the configured API URL.
 
-## 7. Demo Features
+The first time obstacle detection starts, iOS asks for camera access. Allow it.
 
-| Feature | Current behavior |
+## 7. Demo Walkthrough
+
+### Clean start
+
+Old servers left running block the ports (`[Errno 48] Address already in use`).
+Before a demo, check what is listening:
+
+```bash
+lsof -nP -iTCP:8000 -iTCP:8081 -sTCP:LISTEN
+```
+
+Stop anything listed with Ctrl+C in its terminal, or `kill <PID>`. Then open
+two terminals.
+
+**Terminal 1, backend** (from `backend/`):
+
+```bash
+source .venv/bin/activate
+```
+
+```bash
+WAYPOINT_VISION_PROVIDERS=CoreMLExecutionProvider fastapi dev main.py --host 0.0.0.0 --port 8000
+```
+
+**Terminal 2, mobile app** (from `apps/mobile/`):
+
+```bash
+npx expo start --lan
+```
+
+Check that `apps/mobile/.env` has your current LAN IP (`ipconfig getifaddr en0`).
+Restart Expo after changing it. Scan the QR code with Expo Go.
+
+### Demo script
+
+The app opens on the **user view** (blue screen, large microphone button).
+**Dev view** (top corner) holds the test tools and settings.
+
+1. **Backend check.** Dev view, then **Check Backend Connection**. It should say *Connected*.
+2. **Obstacle detection, visual.** Dev view, then **Start Obstacle Detection**.
+   - Point the phone at people, chairs, tables or benches.
+   - The preview draws boxes: red for high priority, orange for medium, green for low.
+   - The dashed lines mark the walking corridor.
+   - Below the preview: frames per second and the round trip, split into model, server and network time.
+   - Warnings are spoken, such as "Person ahead." or "Chair slightly to your left.", with a haptic cue. A buzz then two light taps means left, a buzz then one heavy tap means right, and two buzzes means ahead.
+   - Tap **Stop Obstacle Detection** when done.
+3. **Voice and navigation.** Switch to the user view and hold the microphone button.
+   - Say "begin navigation". The route is 10 steps, turn right, 3 steps, checked with the motion sensors.
+   - While navigating, the camera preview appears and obstacle warnings run automatically. Hold the phone upright, camera facing forward.
+   - Walk toward a chair or a person to hear warnings. A blocked path is announced as "Path appears obstructed by a ...".
+   - Obstacle warnings never cut off a direction unless the obstacle is urgent, meaning close and in your path.
+4. **SOS.** Dev view, then **Trigger SOS (test)**. Answer by voice: "I'm fine" cancels it, "no" calls the emergency contact set in Settings. Fall detection also triggers SOS.
+5. **Settings.** Speech rate, detail level (how many warnings are spoken), haptics, and **Obstacle warnings while navigating**.
+
+The backend terminal logs each voice transcript. `/api/v1/vision/status`
+shows frames processed and average latency.
+
+### Feature reference
+
+| Feature | Behavior |
 |---|---|
-| Start Demo Navigation | Announces that the demo has started |
-| Stop Navigation | Stops the demo and announces that navigation has stopped |
-| Activity selector | Chooses the label for the next IMU recording (locked while recording) |
-| Start / Stop Recording | Records accelerometer and gyroscope at a 20 ms target interval, then saves a CSV on the phone |
-| Share CSV File | Opens the iOS share sheet (Save to Files, AirDrop, ...) |
-| Upload to Backend | Optional. Sends one recording to the backend. Never automatic |
-| Test Haptic Feedback | Triggers a haptic response |
-| Check Backend Connection | Calls the FastAPI `/health` endpoint |
-| Read Current Status Aloud | Speaks the latest status message |
-
-See section 8 for the full IMU data collection workflow.
+| Hold to chat (user view) | Records while held, transcribes on the backend, runs commands: begin navigation, stop, repeat, status, help, SOS |
+| Start Demo Navigation | Speaks each direction, counts steps and turns with the accelerometer and gyroscope |
+| Simulate Step / Right Turn | Drives the route without walking |
+| Obstacle warnings (user view) | Automatic while navigating, if enabled in Settings |
+| Start Obstacle Detection (dev view) | Live preview with boxes, corridor, FPS and latency |
+| Fall detection / SOS | Runs in the user view; SOS can also be triggered for testing |
+| IMU data collection | Records labeled sensor data to CSV (see section 8) |
+| Test Haptic Feedback, Read Status Aloud, Check Backend Connection | Device and backend checks |
 
 ## 8. IMU Data Collection
 
@@ -420,13 +509,26 @@ phone either way.
 - `HTTP 422`: the message says which row or field failed validation.
 - `HTTP 409`: the backend already has that session. Nothing was overwritten.
 
+### Address already in use
+
+Another server is still running on that port. See "Clean start" in section 7.
+
+### Obstacle detection says unavailable, or nothing is detected
+
+1. Open http://127.0.0.1:8000/api/v1/vision/status. If `"enabled": false`, the
+   `reason` says what is missing, usually the model. Run
+   `python scripts/download_vision_models.py`, then restart the backend.
+2. Check that camera permission is allowed: iPhone Settings, then Expo Go, then Camera.
+3. Check that **Obstacle warnings while navigating** is on (Settings) for the user view.
+4. Detection covers people, furniture, vehicles and similar COCO objects. It
+   does not recognize stairs, curbs, poles or walls.
+
 ### Dependencies are missing
 
 From `apps/mobile/`:
 
 ```bash
 npm install
-npx expo install expo-haptics expo-sensors expo-speech expo-file-system expo-sharing expo-keep-awake
 ```
 
 From `backend/`, with the virtual environment activated:
@@ -458,11 +560,12 @@ source .venv/bin/activate
 ## 11. Current Development Roadmap
 
 1. ~~Persist and export labeled IMU recordings.~~ Done (see section 8).
-2. Build the Python data preprocessing and model training pipeline.
-3. Integrate trained model inference on the iPhone.
-4. Implement pedestrian map data and route planning.
-5. Combine position estimates, route progress, speech, and haptics.
-6. Evaluate localization reliability and accessibility in controlled testing.
+2. ~~Backend obstacle detection with spoken and haptic warnings.~~ Done (see [docs/obstacle_detection.md](docs/obstacle_detection.md)).
+3. Build the Python data preprocessing and model training pipeline.
+4. Detect stairs, curbs and drop-offs (custom detector or walkable-surface segmentation).
+5. Implement pedestrian map data and route planning, with obstacle-aware rerouting.
+6. Combine position estimates, route progress, speech, and haptics.
+7. Evaluate localization reliability and accessibility in controlled testing.
 
 ---
 
