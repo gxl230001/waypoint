@@ -17,6 +17,7 @@ import {
 import type { SosReason } from "./src/sos/sosMachine";
 import { useSos } from "./src/sos/useSos";
 import { SettingsPanel } from "./src/settings/SettingsPanel";
+import { RoutePanel } from "./src/route/RoutePanel";
 import { getSettings } from "./src/settings/settingsStore";
 import { applySettings } from "./src/settings/applySettings";
 import { scaled } from "./src/settings/theme";
@@ -391,6 +392,9 @@ export default function App() {
           onPress={stopNavigation}
           disabled={!navigationActive}
         />
+
+        <Text style={styles.sectionTitle}>Routes</Text>
+        <RoutePanel onMessage={handleImuMessage} />
 
         <Text style={styles.sectionTitle}>IMU data collection</Text>
         <ImuCollectionPanel

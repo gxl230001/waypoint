@@ -30,7 +30,13 @@
           "speechRecognitionPermission": "Waypoint uses speech recognition to understand your voice commands."
         }
       ],
-      "expo-font"
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Waypoint uses your location and compass to record and follow walking routes."
+        }
+      ]
     ]
   }
 }
