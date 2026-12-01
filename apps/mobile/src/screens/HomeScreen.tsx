@@ -13,6 +13,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { ViewToggle } from "../components/ViewToggle";
 import { scaled, userTheme } from "../settings/theme";
 import { useSettings } from "../settings/useSettings";
+import type { Arrow } from "../route/guidance";
 import { VoiceSimulator } from "../voice/VoiceSimulator";
 import type { VoiceStatus } from "../voice/useVoiceInput";
 import { describeDemoCall, targetLabel, type SosState } from "../sos/sosMachine";
@@ -33,6 +34,9 @@ type HomeScreenProps = {
   onSosConfirm: () => void;
   onSosDismiss: () => void;
   voiceStatus: VoiceStatus;
+  arrow: Arrow;
+  /** A short truthful note under the directions, such as "Demo directions". */
+  navigationNote: string | null;
   /** Set only while the development voice test box is switched on. */
   onSimulatedPhrase?: (text: string) => void;
 };
@@ -80,6 +84,8 @@ export function HomeScreen({
   onSosDismiss,
   voiceStatus,
   onSimulatedPhrase,
+  arrow,
+  navigationNote,
 }: HomeScreenProps) {
   const sos = mode === "sos";
   const { theme } = useDisplay();
@@ -118,6 +124,8 @@ export function HomeScreen({
         <NavigationView
           destination={destination}
           instruction={instruction}
+          arrow={arrow}
+          note={navigationNote}
           onRepeatPress={onRepeatPress}
         />
       ) : null}
@@ -173,10 +181,14 @@ function IdleChat({
 function NavigationView({
   destination,
   instruction,
+  arrow,
+  note,
   onRepeatPress,
 }: {
   destination: string;
   instruction: string;
+  arrow: Arrow;
+  note: string | null;
   onRepeatPress: () => void;
 }) {
   const { theme, panel, scale } = useDisplay();
@@ -194,9 +206,9 @@ function NavigationView({
       <View
         style={styles.glyphArea}
         accessible
-        accessibilityLabel="Turn left"
+        accessibilityLabel={ARROWS[arrow].label}
       >
-        <TurnGlyph />
+        <TurnGlyph arrow={arrow} />
       </View>
 
       <View
@@ -208,6 +220,8 @@ function NavigationView({
       >
         <Text style={[styles.instructionText, scaled(22, scale)]}>{instruction}</Text>
       </View>
+
+      {note ? <Text style={styles.navigationNote}>{note}</Text> : null}
 
       <SpeakerControl
         label="Speak"
@@ -423,16 +437,25 @@ function SpeakerIcon() {
   );
 }
 
-function TurnGlyph() {
+const ARROWS = {
+  left: { icon: "arrow-left-top-bold", label: "Turn left", shift: -24 },
+  right: { icon: "arrow-right-top-bold", label: "Turn right", shift: 24 },
+  straight: { icon: "arrow-up-bold", label: "Walk straight", shift: 0 },
+  around: { icon: "arrow-u-down-left-bold", label: "Turn around", shift: 0 },
+  arrived: { icon: "map-marker-check", label: "Arrived", shift: 0 },
+} as const;
+
+function TurnGlyph({ arrow }: { arrow: Arrow }) {
+  const { icon, shift } = ARROWS[arrow];
   return (
     <View style={styles.turnGlyph}>
       <MaterialCommunityIcons
-        name="arrow-left-top-bold"
+        name={icon}
         size={176}
         color="#FFFFFF"
-        style={styles.turnArrow}
+        style={{ transform: [{ translateX: shift }] }}
       />
-      <View style={styles.turnDot} />
+      {arrow === "left" ? <View style={styles.turnDot} /> : null}
     </View>
   );
 }
@@ -700,11 +723,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  turnArrow: {
-    transform: [{ translateX: -24 }],
+  navigationNote: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    textAlign: "center",
+    marginBottom: 8,
   },
   instructionRaised: {
-    marginBottom: 40,
+    marginBottom: 12,
   },
   turnDot: {
     position: "absolute",

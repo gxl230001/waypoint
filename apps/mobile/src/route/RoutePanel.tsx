@@ -12,6 +12,9 @@ import type { Route } from "./types";
 
 export interface RoutePanelProps {
   onMessage?: (text: string) => void;
+  /** The route navigation will follow. */
+  activeRouteId?: string | null;
+  onUseRoute?: (route: Route | null) => void;
 }
 
 function getCardinalDirection(headingDeg: number): string {
@@ -20,7 +23,7 @@ function getCardinalDirection(headingDeg: number): string {
   return directions[index];
 }
 
-export function RoutePanel({ onMessage }: RoutePanelProps) {
+export function RoutePanel({ onMessage, activeRouteId, onUseRoute }: RoutePanelProps) {
   const [routes, setRoutes] = useState<Route[]>([]);
   const [selectedRoute, setSelectedRoute] = useState<Route | null>(null);
   const [statusMessage, setStatusMessage] = useState<string>("");
@@ -283,6 +286,14 @@ export function RoutePanel({ onMessage }: RoutePanelProps) {
                 hint={`Loads ${r.name} to view details`}
                 onPress={() => handleLoadRoute(r.id)}
               />
+              {onUseRoute ? (
+                <ActionButton
+                  label={activeRouteId === r.id ? "Stop Using This Route" : "Use For Navigation"}
+                  hint={`Chooses whether Start Navigation follows ${r.name}`}
+                  onPress={() => onUseRoute(activeRouteId === r.id ? null : r)}
+                  primary={activeRouteId === r.id}
+                />
+              ) : null}
             </View>
           </View>
         ))

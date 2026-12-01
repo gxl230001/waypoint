@@ -18,6 +18,9 @@ import type { SosReason } from "./src/sos/sosMachine";
 import { useSos } from "./src/sos/useSos";
 import { SettingsPanel } from "./src/settings/SettingsPanel";
 import { RoutePanel } from "./src/route/RoutePanel";
+import { guidanceView } from "./src/route/guidance";
+import { useRouteGuidance } from "./src/route/useRouteGuidance";
+import type { Route } from "./src/route/types";
 import { getSettings } from "./src/settings/settingsStore";
 import { applySettings } from "./src/settings/applySettings";
 import { scaled } from "./src/settings/theme";
@@ -56,6 +59,24 @@ export default function App() {
     "Welcome. Tap the button or say start navigation."
   );
 
+  /** The saved route to follow. With none chosen, navigation is a fixed demo. */
+  const [selectedRoute, setSelectedRoute] = useState<Route | null>(null);
+  const sosActiveRef = useRef(false);
+
+  const guidance = useRouteGuidance((cues) => {
+    // The SOS prompt must not be talked over; the screen still updates.
+    if (sosActiveRef.current) return;
+    const text = cues.map((c) => c.text).join(" ");
+    setMessage(text);
+    speak(text, "direction");
+    const haptic = [...cues].reverse().find((c) => c.haptic)?.haptic;
+    if (haptic) cue(haptic);
+  });
+  const routeView = guidance.state ? guidanceView(guidance.state) : null;
+  const destination = guidance.state?.route.name ?? DEMO_DESTINATION;
+  const instruction = routeView?.instruction ?? DEMO_INSTRUCTION;
+  const directions = `Headed to ${destination}. ${instruction.replace(/\n/g, ". ")}`;
+
   const sosTriggerRef = useRef<(reason?: SosReason) => void>(() => {});
 
   const screenRef = useRef(screen);
@@ -82,6 +103,7 @@ export default function App() {
   sosTriggerRef.current = sos.trigger;
 
   const sosActive = sos.state.phase !== "idle";
+  sosActiveRef.current = sosActive;
 
   // When the SOS flow ends (cancelled, or "Done" after the demo call), go back
   // to the normal user screen (idle, or navigation if it was running).
@@ -94,12 +116,8 @@ export default function App() {
     if (!sosWasActive.current) return;
     sosWasActive.current = false;
     setFallAlert(null);
-    setMessage(
-      navigationActive
-        ? `Headed to ${DEMO_DESTINATION}. ${DEMO_INSTRUCTION.replace(/\n/g, ". ")}`
-        : "Back to the main screen."
-    );
-  }, [sosActive, navigationActive]);
+    setMessage(navigationActive ? directions : "Back to the main screen.");
+  }, [sosActive, navigationActive, directions]);
 
   // The microphone stays open for the whole app. Phrases are routed by
   // runVoiceAction, which always sees the latest state through this ref.
@@ -187,13 +205,20 @@ export default function App() {
 
   function startNavigation() {
     setNavigationActive(true);
-    const spoken = `Headed to ${DEMO_DESTINATION}. ${DEMO_INSTRUCTION.replace(/\n/g, ". ")}`;
+    // A saved route speaks its own first instruction.
+    if (selectedRoute && guidance.start(selectedRoute)) return;
+    const spoken = `Demo directions. Headed to ${DEMO_DESTINATION}. ${DEMO_INSTRUCTION.replace(/\n/g, ". ")}`;
     setMessage(spoken);
     speak(spoken, "direction");
     cue("confirm");
   }
 
+  function repeatDirections() {
+    speak(directions, "direction", { force: true });
+  }
+
   function stopNavigation() {
+    guidance.stop();
     setNavigationActive(false);
     setMessage("Navigation stopped.");
     speak("Navigation stopped.", "direction");
@@ -219,7 +244,7 @@ export default function App() {
   function handleSpeakPress() {
     cue("confirm");
     if (sosActive) return;
-    if (navigationActive) announceStatus();
+    if (navigationActive) repeatDirections();
     else startNavigation();
   }
 
@@ -235,14 +260,11 @@ export default function App() {
         else say("Navigation is not running.");
         break;
       case "repeat":
-        announceStatus();
+        if (navigationActive) repeatDirections();
+        else announceStatus();
         break;
       case "status":
-        say(
-          navigationActive
-            ? `Headed to ${DEMO_DESTINATION}.`
-            : "Navigation is stopped."
-        );
+        say(navigationActive ? directions : "Navigation is stopped.");
         break;
       case "settings":
         setScreen("tools");
@@ -275,11 +297,15 @@ export default function App() {
     return (
       <HomeScreen
         mode={userMode}
-        destination={DEMO_DESTINATION}
-        instruction={DEMO_INSTRUCTION}
+        destination={destination}
+        instruction={instruction}
+        arrow={routeView?.arrow ?? "left"}
+        navigationNote={
+          guidance.state ? guidance.sensorProblem : "Demo directions, not a real route"
+        }
         listening={listening}
         onSpeakPress={handleSpeakPress}
-        onRepeatPress={announceStatus}
+        onRepeatPress={navigationActive ? repeatDirections : announceStatus}
         onOpenDevView={() => setScreen("tools")}
         sos={sos.state}
         onSosOkay={sos.cancel}
@@ -319,7 +345,8 @@ export default function App() {
             Backend: {apiStatus}
           </Text>
           <Text style={[styles.statusText, bodyText]}>
-            Navigation: {navigationActive ? "Active (demo)" : "Stopped"}
+            Navigation:{" "}
+            {!navigationActive ? "Stopped" : guidance.state ? "Following saved route" : "Demo directions"}
           </Text>
           <Text style={[styles.statusText, bodyText]}>
             IMU recording:{" "}
@@ -380,9 +407,12 @@ export default function App() {
         )}
 
         <Text style={styles.sectionTitle}>Navigation</Text>
+        <Text style={[styles.statusText, bodyText]}>
+          Route to follow: {selectedRoute?.name ?? "none (fixed demo directions)"}
+        </Text>
         <ActionButton
-          label="Start Demo Navigation"
-          hint="Starts a demonstration. This does not provide real directions."
+          label="Start Navigation"
+          hint="Follows the chosen saved route, or reads fixed demo directions if none is chosen."
           onPress={startNavigation}
           disabled={navigationActive}
           primary
@@ -392,9 +422,27 @@ export default function App() {
           onPress={stopNavigation}
           disabled={!navigationActive}
         />
+        {routeView && (
+          <>
+            <Text style={[styles.statusText, bodyText]}>
+              {routeView.instruction.replace(/\n/g, ". ")}
+              {guidance.sensorProblem ? `. ${guidance.sensorProblem}` : ""}
+            </Text>
+            <ActionButton
+              label="Simulate 5 Steps"
+              hint="Advances route guidance without walking, for demonstrations."
+              onPress={() => guidance.walk(5)}
+              disabled={routeView.arrow === "arrived"}
+            />
+          </>
+        )}
 
         <Text style={styles.sectionTitle}>Routes</Text>
-        <RoutePanel onMessage={handleImuMessage} />
+        <RoutePanel
+          onMessage={handleImuMessage}
+          activeRouteId={selectedRoute?.id ?? null}
+          onUseRoute={setSelectedRoute}
+        />
 
         <Text style={styles.sectionTitle}>IMU data collection</Text>
         <ImuCollectionPanel
