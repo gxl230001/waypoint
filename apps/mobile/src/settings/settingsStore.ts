@@ -38,7 +38,7 @@ function persist(): void {
   try {
     const file = settingsFile();
     if (!file.exists) file.create();
-    file.write(JSON.stringify(current, null, 2));
+    file.writeSync(JSON.stringify(current, null, 2));
   } catch (e) {
     console.warn("Could not save settings:", e);
   }

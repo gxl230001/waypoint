@@ -77,7 +77,7 @@ export function saveRecording(
     const part = new File(dir, `${base}.csv.part`);
     created.push(part);
     part.create({ overwrite: false });
-    part.write(csv);
+    part.writeSync(csv);
     // CSV content is ASCII only, so characters equal bytes.
     if (part.size !== csv.length) {
       throw new Error(
@@ -94,7 +94,7 @@ export function saveRecording(
     created.push(metaFile);
     metaFile.create({ overwrite: false });
     const metaJson = JSON.stringify(finalMeta, null, 2);
-    metaFile.write(metaJson);
+    metaFile.writeSync(metaJson);
     if (!metaFile.exists || metaFile.size === 0) {
       throw new Error("Metadata file verification failed.");
     }
@@ -135,7 +135,7 @@ export function writeUploadReceipt(
   const dir = recordingsDir();
   const file = new File(dir, `${sessionId}.upload.json`);
   file.create({ overwrite: true });
-  file.write(JSON.stringify(receipt, null, 2));
+  file.writeSync(JSON.stringify(receipt, null, 2));
 }
 
 function isSessionMetadata(value: unknown): value is SessionMetadata {
