@@ -12,4 +12,4 @@ ml/data/
 - Never edit or overwrite files in `raw/`. Preprocessing reads from `raw/` and
   writes only to `processed/`.
 - This folder is git-ignored. Do not commit recordings.
-- The CSV schema is documented in the project README ("IMU data collection").
+- The CSV schema is documented in `contracts/imu_session.md`.
