@@ -18,6 +18,9 @@ import type { SosReason } from "./src/sos/sosMachine";
 import { useSos } from "./src/sos/useSos";
 import { SettingsPanel } from "./src/settings/SettingsPanel";
 import { getSettings } from "./src/settings/settingsStore";
+import { applySettings } from "./src/settings/applySettings";
+import { scaled } from "./src/settings/theme";
+import { useSettings } from "./src/settings/useSettings";
 
 import { HomeScreen, type UserViewMode } from "./src/screens/HomeScreen";
 import { HELP_TEXT, parseCommand } from "./src/voice/commands";
@@ -140,6 +143,10 @@ export default function App() {
       void startFallDetection();
     }
   }, [screen, imu.recording, startFallDetection]);
+
+  useEffect(() => applySettings(), []);
+  const { settings } = useSettings();
+  const bodyText = scaled(16, settings.textScale);
 
   useEffect(() => {
     return () => {
@@ -307,22 +314,22 @@ export default function App() {
           style={styles.statusCard}
         >
           <Text style={styles.sectionTitle}>System status</Text>
-          <Text style={styles.statusText}>
+          <Text style={[styles.statusText, bodyText]}>
             Backend: {apiStatus}
           </Text>
-          <Text style={styles.statusText}>
+          <Text style={[styles.statusText, bodyText]}>
             Navigation: {navigationActive ? "Active (demo)" : "Stopped"}
           </Text>
-          <Text style={styles.statusText}>
+          <Text style={[styles.statusText, bodyText]}>
             IMU recording:{" "}
             {imu.recording
               ? `Recording${imu.activityLabel ? ` (${imu.activityLabel})` : ""}`
               : "Idle"}
           </Text>
-          <Text style={styles.statusText}>
+          <Text style={[styles.statusText, bodyText]}>
             Samples collected: {imu.totalSamples}
           </Text>
-          <Text style={styles.statusText}>
+          <Text style={[styles.statusText, bodyText]}>
             Fall detection:{" "}
             {fallDetector.running
               ? `Running (p=${(fallDetector.probability ?? 0).toFixed(2)})`
@@ -362,7 +369,7 @@ export default function App() {
         <TrialCounters />
 
         <Text style={styles.sectionTitle}>Voice</Text>
-        <Text style={styles.statusText}>Microphone: {voice.status}</Text>
+        <Text style={[styles.statusText, bodyText]}>Microphone: {voice.status}</Text>
         {__DEV__ && (
           <ActionButton
             label={voiceSimulator ? "Hide Voice Test Box" : "Show Voice Test Box"}
@@ -415,7 +422,7 @@ export default function App() {
           style={styles.messageCard}
         >
           <Text style={styles.sectionTitle}>Latest update</Text>
-          <Text style={styles.message}>{message}</Text>
+          <Text style={[styles.message, bodyText]}>{message}</Text>
         </View>
 
         <Text style={styles.disclaimer}>

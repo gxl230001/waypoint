@@ -11,6 +11,8 @@ import {
 import { StatusBar } from "expo-status-bar";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { ViewToggle } from "../components/ViewToggle";
+import { scaled, userTheme } from "../settings/theme";
+import { useSettings } from "../settings/useSettings";
 import { VoiceSimulator } from "../voice/VoiceSimulator";
 import type { VoiceStatus } from "../voice/useVoiceInput";
 import { describeDemoCall, targetLabel, type SosState } from "../sos/sosMachine";
@@ -44,8 +46,21 @@ const VOICE_TEXT: Record<VoiceStatus, string> = {
 
 const BLUE = "#1B4FE0";
 const RED = "#C4161C";
-const SOS_BADGE = "#E31B23";
-const PILL_FILL = "rgba(255, 255, 255, 0.28)";
+
+function useDisplay() {
+  const { settings } = useSettings();
+  const theme = userTheme(settings.highContrast);
+  const scale = settings.textScale;
+  return {
+    theme,
+    scale,
+    panel: {
+      backgroundColor: theme.panel,
+      borderColor: theme.panelBorder,
+      borderWidth: 2,
+    },
+  };
+}
 
 /**
  * User-facing screens from the Figma prototype:
@@ -67,7 +82,8 @@ export function HomeScreen({
   onSimulatedPhrase,
 }: HomeScreenProps) {
   const sos = mode === "sos";
-  const backgroundColor = sos ? RED : BLUE;
+  const { theme } = useDisplay();
+  const backgroundColor = sos ? theme.sos : theme.idle;
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor }]}>
@@ -163,15 +179,16 @@ function NavigationView({
   instruction: string;
   onRepeatPress: () => void;
 }) {
+  const { theme, panel, scale } = useDisplay();
   return (
     <View style={styles.stack}>
       <View
         accessible
         accessibilityRole="text"
         accessibilityLabel={`Headed to ${destination}`}
-        style={styles.pill}
+        style={[styles.pill, panel]}
       >
-        <Text style={styles.pillText}>Headed to: {destination}</Text>
+        <Text style={[styles.pillText, scaled(22, scale)]}>Headed to: {destination}</Text>
       </View>
 
       <View
@@ -187,9 +204,9 @@ function NavigationView({
         accessibilityRole="text"
         accessibilityLiveRegion="polite"
         accessibilityLabel={instruction.replace(/\n/g, ". ")}
-        style={[styles.pill, styles.instructionRaised]}
+        style={[styles.pill, panel, styles.instructionRaised]}
       >
-        <Text style={styles.instructionText}>{instruction}</Text>
+        <Text style={[styles.instructionText, scaled(22, scale)]}>{instruction}</Text>
       </View>
 
       <SpeakerControl
@@ -218,6 +235,7 @@ function SosView({
   onDismiss: () => void;
 }) {
   const counting = state.phase === "countdown" || state.phase === "confirm";
+  const { theme, panel, scale } = useDisplay();
   const headline =
     state.phase === "countdown"
       ? `Calling ${targetLabel(state.target)} in ${state.secondsLeft}`
@@ -237,17 +255,17 @@ function SosView({
           accessibilityLabel="SOS. Double tap to hear the alert again."
           onPress={onRepeatPress}
           activeOpacity={0.9}
-          style={styles.sosBadge}
+          style={[styles.sosBadge, { backgroundColor: theme.sosBadge }]}
         >
           <Text style={styles.sosBadgeText}>SOS</Text>
         </TouchableOpacity>
       </View>
 
-      <View accessible accessibilityRole="text" style={styles.pill}>
+      <View accessible accessibilityRole="text" style={[styles.pill, panel]}>
         {state.phase === "called" ? (
           <Text style={styles.demoBadge}>DEMO ONLY</Text>
         ) : null}
-        <Text style={styles.instructionText}>{headline}</Text>
+        <Text style={[styles.instructionText, scaled(22, scale)]}>{headline}</Text>
       </View>
 
       {state.phase === "confirm" ? (
@@ -287,6 +305,7 @@ function SosButton({
   onPress: () => void;
   primary?: boolean;
 }) {
+  const { scale } = useDisplay();
   return (
     <TouchableOpacity
       style={[styles.sosButton, primary && styles.sosButtonPrimary]}
@@ -296,7 +315,11 @@ function SosButton({
       accessibilityHint={hint}
       activeOpacity={0.8}
     >
-      <Text style={[styles.sosButtonText, primary && styles.sosButtonTextPrimary]}>
+      <Text style={[
+          styles.sosButtonText,
+          primary && styles.sosButtonTextPrimary,
+          scaled(26, scale),
+        ]}>
         {label}
       </Text>
     </TouchableOpacity>
@@ -317,6 +340,7 @@ function SpeakerControl({
   /** Larger icon and label, for the main action on the navigation screen. */
   prominent?: boolean;
 }) {
+  const { scale } = useDisplay();
   return (
     <TouchableOpacity
       style={styles.speakerWrap}
@@ -330,7 +354,13 @@ function SpeakerControl({
       <View style={prominent && styles.speakerIconProminent}>
         <SpeakerIcon />
       </View>
-      <Text style={[styles.speakerLabel, prominent && styles.speakerLabelProminent]}>
+      <Text
+        style={[
+          styles.speakerLabel,
+          prominent && styles.speakerLabelProminent,
+          scaled(prominent ? 30 : 22, scale),
+        ]}
+      >
         {busy ? "Listening..." : label}
       </Text>
     </TouchableOpacity>
@@ -484,7 +514,6 @@ const styles = StyleSheet.create({
   pill: {
     marginTop: 20,
     width: "100%",
-    backgroundColor: PILL_FILL,
     borderRadius: 18,
     paddingVertical: 14,
     paddingHorizontal: 18,
@@ -511,7 +540,6 @@ const styles = StyleSheet.create({
   sosBadge: {
     width: "100%",
     height: 176,
-    backgroundColor: SOS_BADGE,
     borderRadius: 28,
     alignItems: "center",
     justifyContent: "center",

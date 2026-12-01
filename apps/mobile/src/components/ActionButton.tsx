@@ -1,4 +1,6 @@
 import React from "react";
+import { scaled } from "../settings/theme";
+import { useSettings } from "../settings/useSettings";
 import { StyleSheet, Text, TouchableOpacity } from "react-native";
 
 export type ActionButtonProps = {
@@ -16,6 +18,8 @@ export function ActionButton({
   primary = false,
   hint,
 }: ActionButtonProps) {
+  const { settings } = useSettings();
+
   return (
     <TouchableOpacity
       accessibilityRole="button"
@@ -29,6 +33,7 @@ export function ActionButton({
         styles.button,
         primary && styles.primaryButton,
         disabled && styles.disabledButton,
+        settings.highContrast && !disabled && (primary ? styles.contrastPrimary : styles.contrast),
       ]}
     >
       <Text
@@ -36,6 +41,7 @@ export function ActionButton({
           styles.buttonText,
           primary && styles.primaryButtonText,
           disabled && styles.disabledButtonText,
+          scaled(16, settings.textScale),
         ]}
       >
         {label}
@@ -45,6 +51,14 @@ export function ActionButton({
 }
 
 const styles = StyleSheet.create({
+  contrast: {
+    borderColor: "#000000",
+    borderWidth: 3,
+  },
+  contrastPrimary: {
+    backgroundColor: "#000000",
+    borderColor: "#000000",
+  },
   button: {
     minHeight: 56,
     paddingHorizontal: 18,
