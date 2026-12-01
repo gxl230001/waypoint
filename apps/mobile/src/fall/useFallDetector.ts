@@ -13,6 +13,8 @@ export type FallDetectorState = {
   running: boolean;
   probability: number | null;
   lastError: string | null;
+  /** Recent scores of 0.5 or more, newest first, for tuning the threshold. */
+  recentHighScores: { atMs: number; probability: number }[];
   start: () => Promise<{ ok: boolean; error?: string }>;
   stop: () => void;
 };
@@ -22,6 +24,7 @@ const PREDICT_INTERVAL_MS = 500;
 const WINDOW_SIZE = 100;
 const PREDICT_TIMEOUT_MS = 2000;
 const COOLDOWN_MS = 5000;
+const LOG_PROBABILITY = 0.5;
 // Setting a phone down or a bump in a pocket can score above the backend's own
 // 0.5 threshold, so the app is stricter: the score must be high, and stay high
 // for a second prediction in a row (a real fall keeps the impact in the window).
@@ -42,6 +45,11 @@ export function useFallDetector(
   const [running, setRunning] = useState(false);
   const [probability, setProbability] = useState<number | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
+  const [recentHighScores, setRecentHighScores] = useState<
+    FallDetectorState["recentHighScores"]
+  >([]);
+  /** True when the app went to the background while detection was on. */
+  const resumeRef = useRef(false);
 
   const runningRef = useRef(false);
   const mountedRef = useRef(true);
@@ -131,6 +139,10 @@ export function useFallDetector(
       if (mountedRef.current && runningRef.current) {
         setProbability(data.probability);
         setLastError(null);
+        if (data.probability >= LOG_PROBABILITY) {
+          const entry = { atMs: Date.now(), probability: data.probability };
+          setRecentHighScores((list) => [entry, ...list].slice(0, 8));
+        }
       }
 
       highScoresInARowRef.current =
@@ -250,15 +262,19 @@ export function useFallDetector(
     }
   }, [removeSubscriptions, stopInterval, tickPredict]);
 
-  // Stop on background
+  // Sensors pause in the background, so stop there and start again on return.
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (next) => {
       if (next === "background" && runningRef.current) {
+        resumeRef.current = true;
         stop();
+      } else if (next === "active" && resumeRef.current) {
+        resumeRef.current = false;
+        void start();
       }
     });
     return () => subscription.remove();
-  }, [stop]);
+  }, [start, stop]);
 
   // Stop and cleanup on unmount
   useEffect(() => {
@@ -273,6 +289,7 @@ export function useFallDetector(
     running,
     probability,
     lastError,
+    recentHighScores,
     start,
     stop,
   };

@@ -1,10 +1,20 @@
 import React, { useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
+// Kept outside the component so switching to the user view to run a trial does
+// not reset the scorecard. It lasts until the app is closed.
+const scores = { realFalls: 0, missed: 0, falseAlarms: 0 };
+
+function useScore(key: keyof typeof scores) {
+  const [value, setValue] = useState(scores[key]);
+  const add = () => setValue((scores[key] += 1));
+  return [value, add] as const;
+}
+
 export function TrialCounters() {
-  const [realFalls, setRealFalls] = useState(0);
-  const [missed, setMissed] = useState(0);
-  const [falseAlarms, setFalseAlarms] = useState(0);
+  const [realFalls, addRealFall] = useScore("realFalls");
+  const [missed, addMissed] = useScore("missed");
+  const [falseAlarms, addFalseAlarm] = useScore("falseAlarms");
 
   return (
     <View style={styles.container}>
@@ -14,7 +24,7 @@ export function TrialCounters() {
           accessibilityRole="button"
           accessibilityLabel={`Real falls: ${realFalls}. Tap to increment.`}
           style={[styles.counterButton, styles.realFallButton]}
-          onPress={() => setRealFalls((c) => c + 1)}
+          onPress={addRealFall}
         >
           <Text style={styles.counterValue}>{realFalls}</Text>
           <Text style={styles.counterLabel}>Real fall</Text>
@@ -24,7 +34,7 @@ export function TrialCounters() {
           accessibilityRole="button"
           accessibilityLabel={`Missed falls: ${missed}. Tap to increment.`}
           style={[styles.counterButton, styles.missedButton]}
-          onPress={() => setMissed((c) => c + 1)}
+          onPress={addMissed}
         >
           <Text style={styles.counterValue}>{missed}</Text>
           <Text style={styles.counterLabel}>Missed</Text>
@@ -34,7 +44,7 @@ export function TrialCounters() {
           accessibilityRole="button"
           accessibilityLabel={`False alarms: ${falseAlarms}. Tap to increment.`}
           style={[styles.counterButton, styles.falseAlarmButton]}
-          onPress={() => setFalseAlarms((c) => c + 1)}
+          onPress={addFalseAlarm}
         >
           <Text style={styles.counterValue}>{falseAlarms}</Text>
           <Text style={styles.counterLabel}>False alarm</Text>

@@ -34,6 +34,8 @@ type HomeScreenProps = {
   onSosConfirm: () => void;
   onSosDismiss: () => void;
   voiceStatus: VoiceStatus;
+  /** A safety problem the user needs to know about. */
+  warning: string | null;
   arrow: Arrow;
   /** A short truthful note under the directions, such as "Demo directions". */
   navigationNote: string | null;
@@ -83,6 +85,7 @@ export function HomeScreen({
   onSosConfirm,
   onSosDismiss,
   voiceStatus,
+  warning,
   onSimulatedPhrase,
   arrow,
   navigationNote,
@@ -141,6 +144,11 @@ export function HomeScreen({
         />
       ) : null}
 
+      {warning ? (
+        <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.warning}>
+          {warning}
+        </Text>
+      ) : null}
       {/* Tells the user, truthfully, whether the app can hear them. */}
       <Text style={styles.voiceStatus}>{VOICE_TEXT[voiceStatus]}</Text>
       {onSimulatedPhrase ? <VoiceSimulator onSubmit={onSimulatedPhrase} /> : null}
@@ -472,6 +480,17 @@ const styles = StyleSheet.create({
   },
   body: {
     flex: 1,
+  },
+  warning: {
+    marginHorizontal: 16,
+    padding: 10,
+    borderRadius: 10,
+    overflow: "hidden",
+    backgroundColor: "#FDE68A",
+    color: "#14213D",
+    fontSize: 16,
+    fontWeight: "800",
+    textAlign: "center",
   },
   voiceStatus: {
     color: "#FFFFFF",

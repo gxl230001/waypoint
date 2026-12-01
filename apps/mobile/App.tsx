@@ -9,7 +9,11 @@ import {
 import { ActionButton } from "./src/components/ActionButton";
 import { ViewToggle } from "./src/components/ViewToggle";
 import { TrialCounters } from "./src/fall/TrialCounters";
-import { useFallDetector } from "./src/fall/useFallDetector";
+import {
+  FALL_CONSECUTIVE_WINDOWS,
+  FALL_PROBABILITY,
+  useFallDetector,
+} from "./src/fall/useFallDetector";
 import {
   ImuCollectionPanel,
   type ImuSummary,
@@ -157,6 +161,15 @@ export default function App() {
   });
 
   const startFallDetection = fallDetector.start;
+  const fallProblem = fallDetector.lastError !== null;
+
+  // Someone relying on fall detection must hear when it stops working.
+  useEffect(() => {
+    if (fallProblem && screenRef.current === "home" && !sosActiveRef.current) {
+      speak("Warning. Fall detection is not working.", "direction");
+      cue("warning");
+    }
+  }, [fallProblem]);
 
   // Listen for falls and trips whenever the user view is showing.
   useEffect(() => {
@@ -319,6 +332,9 @@ export default function App() {
         onSosConfirm={sos.confirm}
         onSosDismiss={sos.dismiss}
         voiceStatus={voice.status}
+        warning={
+          fallProblem ? "Fall detection is not working. Check the connection." : null
+        }
         onSimulatedPhrase={
           __DEV__ && voiceSimulator
             ? (text) => handleTranscript(text, true, true)
@@ -465,6 +481,20 @@ export default function App() {
           disabled={!fallDetector.running}
         />
         <TrialCounters />
+        <Text style={[styles.statusText, bodyText, styles.helpText]}>
+          SOS needs a score of {FALL_PROBABILITY} or higher {FALL_CONSECUTIVE_WINDOWS} times
+          in a row. It only starts from the user view.
+          {fallDetector.lastError ? ` Problem: ${fallDetector.lastError}.` : ""}
+          {"\n"}Recent scores of 0.5 or higher:{" "}
+          {fallDetector.recentHighScores.length === 0
+            ? "none yet"
+            : fallDetector.recentHighScores
+                .map(
+                  (s) =>
+                    `${s.probability.toFixed(2)} at ${new Date(s.atMs).toLocaleTimeString()}`
+                )
+                .join(", ")}
+        </Text>
 
         <Text style={styles.sectionTitle}>Voice</Text>
         <Text style={[styles.statusText, bodyText, styles.helpText]}>{HELP_TEXT}</Text>
