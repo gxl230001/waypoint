@@ -31,7 +31,16 @@ const engine: SpeechEngine = {
   },
 };
 
-const queue = new SpeechQueue(engine);
+let finishedListener: (text: string) => void = () => {};
+
+/** Subscribes to the end of each utterance. Only one listener is supported. */
+export function setSpeechFinishedListener(listener: (text: string) => void): void {
+  finishedListener = listener;
+}
+
+const queue = new SpeechQueue(engine, {
+  onFinished: (text) => finishedListener(text),
+});
 
 export function speak(
   text: string,

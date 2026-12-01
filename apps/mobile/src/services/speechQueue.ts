@@ -25,6 +25,8 @@ export type SpeechQueueOptions = {
   now?: () => number;
   /** The same text is not spoken again within this window. */
   duplicateWindowMs?: number;
+  /** Called when an utterance ends on its own, not when it is interrupted. */
+  onFinished?: (text: string) => void;
 };
 
 export type SayOptions = {
@@ -38,6 +40,7 @@ export class SpeechQueue {
   private readonly engine: SpeechEngine;
   private readonly now: () => number;
   private readonly duplicateWindowMs: number;
+  private readonly onFinished?: (text: string) => void;
 
   private speaking: Utterance | null = null;
   private pending: Utterance | null = null;
@@ -54,6 +57,7 @@ export class SpeechQueue {
     this.engine = engine;
     this.now = options.now ?? Date.now;
     this.duplicateWindowMs = options.duplicateWindowMs ?? 2000;
+    this.onFinished = options.onFinished;
   }
 
   /** Returns true if the text was spoken or queued, false if it was dropped. */
@@ -154,6 +158,7 @@ export class SpeechQueue {
       const next = this.pending;
       this.pending = null;
       if (next) this.start(next);
+      this.onFinished?.(utterance.text);
     };
 
     this.engine.speak(utterance.text, {

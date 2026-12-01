@@ -34,12 +34,18 @@ import { useSettings } from "./src/settings/useSettings";
 import { HomeScreen, type UserViewMode } from "./src/screens/HomeScreen";
 import { HELP_TEXT, parseCommand } from "./src/voice/commands";
 import { useVoiceInput } from "./src/voice/useVoiceInput";
-import { routeTranscript } from "./src/voice/voiceRouter";
+import {
+  IDLE_ECHO_WINDOW_MS,
+  isLongPrompt,
+  routeTranscript,
+  SOS_ECHO_WINDOW_MS,
+} from "./src/voice/voiceRouter";
 import { cue } from "./src/services/haptics";
 import {
   isSpeaking,
   isSpeakingOrJustSpoke,
   recentSpeech,
+  setSpeechFinishedListener,
   speak,
   stopSpeaking,
 } from "./src/services/speech";
@@ -136,7 +142,9 @@ export default function App() {
     const action = routeTranscript(text, isFinal, {
       sosPhase: sos.state.phase,
       assistantSpeaking: !typed && isSpeakingOrJustSpoke(),
-      echoTexts: typed ? [] : recentSpeech(3000),
+      echoTexts: typed
+        ? []
+        : recentSpeech(sosActive ? SOS_ECHO_WINDOW_MS : IDLE_ECHO_WINDOW_MS),
     });
     if (action === null) return;
 
@@ -154,6 +162,17 @@ export default function App() {
     runCommand(action.command);
   };
   voiceHandlerRef.current = (text, isFinal) => handleTranscript(text, isFinal, false);
+
+  // Once an SOS prompt ends, listen with a clean slate so the prompt's own
+  // words cannot be mixed into the user's answer. Countdown numbers are skipped
+  // so a restart never cuts off someone who is already replying.
+  const resetVoice = voice.reset;
+  useEffect(() => {
+    setSpeechFinishedListener((text) => {
+      if (sosActiveRef.current && isLongPrompt(text)) resetVoice();
+    });
+    return () => setSpeechFinishedListener(() => {});
+  }, [resetVoice]);
 
   const fallDetector = useFallDetector({
     apiUrl: API_URL,
@@ -193,13 +212,18 @@ export default function App() {
 
   // The demo view shows the connection state without needing a button press.
   useEffect(() => {
-    if (screen === "tools") void checkBackend();
+    if (screen === "tools") void checkBackend({ quiet: true });
   }, [screen]);
 
-  async function checkBackend() {
+  /** `quiet` updates only the status line, leaving the latest message alone. */
+  async function checkBackend({ quiet = false } = {}) {
+    const report = (text: string) => {
+      if (!quiet) setMessage(text);
+    };
+
     if (!API_URL) {
       setApiStatus("Missing API URL");
-      setMessage("Configure EXPO_PUBLIC_API_URL in the mobile .env file.");
+      report("Configure EXPO_PUBLIC_API_URL in the mobile .env file.");
       return;
     }
 
@@ -213,13 +237,11 @@ export default function App() {
 
       const data = await response.json();
       setApiStatus(data.status === "ok" ? "Connected" : "Unexpected response");
-      setMessage("Backend health check completed.");
+      report("Backend health check completed.");
     } catch (error) {
       setApiStatus("Unavailable");
-      setMessage(
-        "Cannot reach the backend. Check the IP address, Wi-Fi, and server."
-      );
-      console.error("Backend health check failed:", error);
+      report("Cannot reach the backend. Check the IP address, Wi-Fi, and server.");
+      console.warn("Backend health check failed:", error);
     }
   }
 
@@ -520,7 +542,9 @@ export default function App() {
         />
         <ActionButton
           label="Check Backend Connection"
-          onPress={checkBackend}
+          onPress={() => {
+            void checkBackend();
+          }}
         />
         <ActionButton
           label="Read Current Status Aloud"

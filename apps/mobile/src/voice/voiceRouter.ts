@@ -21,6 +21,20 @@ import {
 
 export const MAX_COMMAND_WORDS = 8;
 
+/**
+ * How long the app's own words are filtered after it stops speaking. It is
+ * short during SOS because people answer as soon as the prompt ends. The
+ * recognizer is also restarted after each long prompt, which discards the echo.
+ */
+export const SOS_ECHO_WINDOW_MS = 700;
+export const IDLE_ECHO_WINDOW_MS = 3000;
+/** Prompts with at least this many words restart the recognizer when done. */
+export const LONG_PROMPT_WORDS = 5;
+
+export function isLongPrompt(text: string): boolean {
+  return text.trim().split(/\s+/).length >= LONG_PROMPT_WORDS;
+}
+
 export type VoiceContext = {
   sosPhase: SosPhase;
   /** True while the app is speaking, or just stopped speaking. */
