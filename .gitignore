@@ -28,3 +28,6 @@ ml/exports/
 .DS_Store
 .idea/
 .vscode/
+
+# Downloaded vision models and test images (backend/scripts/download_vision_models.py)
+backend/models/vision/

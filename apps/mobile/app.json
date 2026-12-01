@@ -24,7 +24,14 @@
     "plugins": [
       "expo-sharing",
       "expo-status-bar",
-      "expo-audio"
+      "expo-audio",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Waypoint uses the camera to warn you about people and obstacles in your walking path.",
+          "barcodeScannerEnabled": false
+        }
+      ]
     ]
   }
 }

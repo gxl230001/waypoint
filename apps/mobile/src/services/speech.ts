@@ -52,3 +52,8 @@ export function stopSpeaking(): void {
 export function lastSpoken(): string | null {
   return queue.getLastSpoken();
 }
+
+/** True while something is being spoken or is waiting to be spoken. */
+export function isSpeaking(): boolean {
+  return queue.isBusy();
+}

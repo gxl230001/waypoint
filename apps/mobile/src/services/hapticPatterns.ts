@@ -13,7 +13,10 @@ export type HapticCue =
   | "hazard"
   | "offRoute"
   | "confirm"
-  | "warning";
+  | "warning"
+  | "obstacleAhead"
+  | "obstacleLeft"
+  | "obstacleRight";
 
 export type HapticStep =
   | { kind: "impact"; strength: "light" | "medium" | "heavy" }
@@ -47,6 +50,27 @@ export const HAPTIC_PATTERNS: Record<HapticCue, readonly HapticStep[]> = {
   ],
   confirm: [{ kind: "notify", type: "success" }],
   warning: [{ kind: "notify", type: "warning" }],
+  // Obstacle cues start with an error buzz, which no navigation cue uses, so
+  // they are never mistaken for a turn instruction. The tail gives the side
+  // with the same rhythm as the turn cues: two light taps = left, one heavy
+  // tap = right, a second buzz = straight ahead.
+  obstacleAhead: [
+    { kind: "notify", type: "error" },
+    { kind: "pause", ms: 150 },
+    { kind: "notify", type: "error" },
+  ],
+  obstacleLeft: [
+    { kind: "notify", type: "error" },
+    { kind: "pause", ms: 150 },
+    { kind: "impact", strength: "light" },
+    { kind: "pause", ms: 120 },
+    { kind: "impact", strength: "light" },
+  ],
+  obstacleRight: [
+    { kind: "notify", type: "error" },
+    { kind: "pause", ms: 150 },
+    { kind: "impact", strength: "heavy" },
+  ],
 };
 
 export type HapticDriver = {

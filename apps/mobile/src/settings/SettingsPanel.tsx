@@ -98,6 +98,17 @@ export function SettingsPanel() {
           onValueChange={(value) => update({ highContrast: value })}
         />
       </View>
+      <View style={styles.row}>
+        <Text style={styles.rowLabel} accessibilityElementsHidden>
+          Obstacle warnings while navigating
+        </Text>
+        <Switch
+          accessibilityLabel="Obstacle warnings while navigating"
+          accessibilityHint="Uses the camera to warn about people and objects in your path."
+          value={settings.obstacleWarnings}
+          onValueChange={(value) => update({ obstacleWarnings: value })}
+        />
+      </View>
       <ActionButton
         label={`Text size: ${Math.round(settings.textScale * 100)} percent`}
         hint="Cycles between normal, large and extra large text."

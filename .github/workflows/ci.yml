@@ -43,4 +43,11 @@ jobs:
             backend/requirements.txt
             backend/requirements-dev.txt
       - run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: Cache vision model
+        uses: actions/cache@v4
+        with:
+          path: backend/models/vision
+          key: vision-${{ hashFiles('backend/scripts/download_vision_models.py') }}
+      # Real-model tests skip without these files; download them so CI runs them.
+      - run: python scripts/download_vision_models.py yolox_s --samples
       - run: pytest -q

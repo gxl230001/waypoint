@@ -22,6 +22,8 @@ type HomeScreenProps = {
   onSpeakPressOut: () => void;
   onRepeatPress: () => void;
   onOpenDevView: () => void;
+  /** Camera preview for obstacle detection, shown while navigating. */
+  cameraSlot?: React.ReactNode;
 };
 
 const BLUE = "#1B4FE0";
@@ -42,6 +44,7 @@ export function HomeScreen({
   onSpeakPressOut,
   onRepeatPress,
   onOpenDevView,
+  cameraSlot,
 }: HomeScreenProps) {
   const sos = mode === "sos";
   const backgroundColor = sos ? RED : BLUE;
@@ -77,6 +80,7 @@ export function HomeScreen({
           destination={destination}
           route={route}
           onRepeatPress={onRepeatPress}
+          cameraSlot={cameraSlot}
         />
       ) : null}
 
@@ -129,10 +133,12 @@ function NavigationView({
   destination,
   route,
   onRepeatPress,
+  cameraSlot,
 }: {
   destination: string;
   route: RouteSnapshot;
   onRepeatPress: () => void;
+  cameraSlot?: React.ReactNode;
 }) {
   const instruction = route.instruction;
   return (
@@ -145,6 +151,8 @@ function NavigationView({
       >
         <Text style={styles.pillText}>Headed to: {destination}</Text>
       </View>
+
+      {cameraSlot}
 
       <View style={styles.glyphArea}>
         {route.phase === "turning" ? (

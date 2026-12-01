@@ -10,3 +10,4 @@ here can break the mobile app, the backend, or the ML pipeline, so:
 | Contract | Producer | Consumers |
 |---|---|---|
 | [`imu_session.md`](imu_session.md) | `apps/mobile/src/imu/` | `backend/routers/imu.py`, `ml/` |
+| [`vision_stream.md`](vision_stream.md) | `backend/routers/vision.py`, `backend/vision/engine.py` | `apps/mobile/src/obstacles/` |

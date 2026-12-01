@@ -24,6 +24,7 @@ test("a valid settings object round-trips", () => {
     hapticsEnabled: false,
     textScale: 1.25,
     highContrast: true,
+    obstacleWarnings: false,
     emergencyContact: { name: "Sam", phone: "+1 555 123 4567" },
   };
   assert.deepEqual(normalizeSettings(saved), saved);

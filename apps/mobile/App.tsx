@@ -30,6 +30,9 @@ import { useSettings } from "./src/settings/useSettings";
 import { useHoldToTalk } from "./src/voice/recognizer";
 import { cue } from "./src/services/haptics";
 import { speak, stopSpeaking } from "./src/services/speech";
+import { ObstacleCamera } from "./src/obstacles/ObstacleCamera";
+import type { ObstructionEvent } from "./src/obstacles/obstructionMonitor";
+import { useObstacleDetection } from "./src/obstacles/useObstacleDetection";
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
 
@@ -52,6 +55,7 @@ export default function App() {
   });
   const [fallAlert, setFallAlert] = useState<{ probability: number } | null>(null);
   const [sosActive, setSosActive] = useState(false);
+  const [devDetection, setDevDetection] = useState(false);
   const [message, setMessage] = useState(
     "Welcome. Hold to chat and say begin navigation."
   );
@@ -80,6 +84,19 @@ export default function App() {
     }, ARRIVED_HOLD_MS);
     return () => clearTimeout(timer);
   }, [route.phase, stopRoute]);
+
+  // Obstacle detection: the camera runs only while its screen is showing and
+  // wants it: the user view during navigation, or the dev view when tested.
+  const navigating = navigationActive && !sosActive && route.phase !== "arrived";
+  const obstacleDetection = useObstacleDetection({
+    apiUrl: API_URL,
+    active:
+      (screen === "home" && navigating && settings.obstacleWarnings) ||
+      (screen === "tools" && devDetection),
+    verbosity: settings.verbosity,
+    onAnnouncement: (announcement) => setMessage(announcement.text),
+    onObstruction: handleObstruction,
+  });
 
   const fallDetector = useFallDetector({
     apiUrl: API_URL,
@@ -128,6 +145,22 @@ export default function App() {
         "Cannot reach the backend. Check the IP address, Wi-Fi, and server."
       );
       console.error("Backend health check failed:", error);
+    }
+  }
+
+  // Seam for future obstacle-aware rerouting. The demo route is a fixed
+  // step count with no map, so there is nothing to reroute; the user is
+  // told about the obstruction and decides. Object detection alone never
+  // picks a direction (it cannot tell a sidewalk from a road or see stairs).
+  function handleObstruction(event: ObstructionEvent) {
+    const what = event.labels[0] ? ` by a ${event.labels[0]}` : "";
+    console.log(`[vision] path ${event.kind}${what} (${event.blockedForS}s)`);
+    if (event.kind === "persistent" && navigationActive) {
+      const text = event.likelyTemporary
+        ? `Path blocked${what}. It may clear; wait or step around carefully.`
+        : `Path blocked${what}. Use your cane or ask for help to find a way around.`;
+      setMessage(text);
+      speak(text, "direction");
     }
   }
 
@@ -322,6 +355,11 @@ export default function App() {
         }}
         onRepeatPress={announceStatus}
         onOpenDevView={() => setScreen("tools")}
+        cameraSlot={
+          navigating && settings.obstacleWarnings ? (
+            <ObstacleCamera detection={obstacleDetection} style={styles.homeCamera} />
+          ) : null
+        }
       />
     );
   }
@@ -445,6 +483,32 @@ export default function App() {
           disabled={route.phase !== "turning"}
         />
 
+        <Text style={styles.sectionTitle}>Obstacle detection</Text>
+        <Text style={styles.statusText}>{obstacleDetection.statusText}</Text>
+        {devDetection && (
+          <ObstacleCamera
+            detection={obstacleDetection}
+            showBoxes
+            style={styles.devCamera}
+          />
+        )}
+        {devDetection && obstacleDetection.stats && (
+          <Text style={styles.statusText}>
+            {formatVisionStats(obstacleDetection)}
+          </Text>
+        )}
+        {devDetection && obstacleDetection.lastAnnouncement && (
+          <Text style={styles.statusText}>
+            Last warning: {obstacleDetection.lastAnnouncement}
+          </Text>
+        )}
+        <ActionButton
+          label={devDetection ? "Stop Obstacle Detection" : "Start Obstacle Detection"}
+          hint="Streams camera frames to the backend and speaks warnings about obstacles in your path."
+          onPress={() => setDevDetection((on) => !on)}
+          primary={!devDetection}
+        />
+
         <Text style={styles.sectionTitle}>IMU data collection</Text>
         <ImuCollectionPanel
           apiUrl={API_URL}
@@ -481,12 +545,27 @@ export default function App() {
         <Text style={styles.disclaimer}>
           Prototype only. Demo navigation follows a fixed route (10 steps,
           turn right, 3 steps) checked with the motion sensors; there is no
-          real map routing or obstacle detection yet. Sensor recordings are experimental research data,
+          real map routing. Obstacle warnings use the camera and a backend
+          object detector; they can miss things (stairs, curbs, poles) and
+          never replace a cane or guide dog. Sensor recordings are experimental research data,
           saved on this device as CSV files. They are uploaded only when you
           tap Upload to Backend.
         </Text>
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+function formatVisionStats(d: ReturnType<typeof useObstacleDetection>): string {
+  const s = d.stats;
+  if (!s) return "";
+  const ms = (v: number | null) => (v === null ? "-" : `${Math.round(v)} ms`);
+  const latest = d.latest;
+  const path = latest ? `, path ${latest.path.status}` : "";
+  return (
+    `${s.resultsPerSecond.toFixed(1)} fps, round trip ${ms(s.roundTripMs)} ` +
+    `(model ${ms(s.inferenceMs)}, server ${ms(s.serverMs)}, network ${ms(s.networkMs)})` +
+    `, ${latest?.detections.length ?? 0} objects${path}`
   );
 }
 
@@ -563,6 +642,16 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     color: "#475569",
     marginTop: 20,
+  },
+  homeCamera: {
+    width: 150,
+    height: 200,
+    marginTop: 16,
+  },
+  devCamera: {
+    width: "100%",
+    aspectRatio: 3 / 4,
+    marginVertical: 12,
   },
   fallBanner: {
     backgroundColor: "#FDECEC",

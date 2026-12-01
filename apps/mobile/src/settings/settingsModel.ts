@@ -24,6 +24,8 @@ export type Settings = {
   hapticsEnabled: boolean;
   textScale: TextScale;
   highContrast: boolean;
+  /** Camera-based obstacle warnings while navigating (needs the backend). */
+  obstacleWarnings: boolean;
   /** Null until the user adds one. SOS never falls back to 911. */
   emergencyContact: EmergencyContact | null;
 };
@@ -34,6 +36,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hapticsEnabled: true,
   textScale: 1,
   highContrast: false,
+  obstacleWarnings: true,
   emergencyContact: null,
 };
 
@@ -89,6 +92,10 @@ export function normalizeSettings(raw: unknown): Settings {
       typeof r.highContrast === "boolean"
         ? r.highContrast
         : DEFAULT_SETTINGS.highContrast,
+    obstacleWarnings:
+      typeof r.obstacleWarnings === "boolean"
+        ? r.obstacleWarnings
+        : DEFAULT_SETTINGS.obstacleWarnings,
     emergencyContact: normalizeContact(r.emergencyContact),
   };
 }
