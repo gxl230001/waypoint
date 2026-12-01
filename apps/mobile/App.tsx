@@ -39,6 +39,7 @@ const DEMO_INSTRUCTION = "Keep walking 40 steps\nTurn left in 2 minutes";
 
 export default function App() {
   const [screen, setScreen] = useState<"home" | "tools">("home");
+  const [voiceSimulator, setVoiceSimulator] = useState(false);
   const [apiStatus, setApiStatus] = useState("Not checked");
   const [navigationActive, setNavigationActive] = useState(false);
   const [imu, setImu] = useState<ImuSummary>({
@@ -102,11 +103,12 @@ export default function App() {
   const voiceHandlerRef = useRef<(text: string, isFinal: boolean) => void>(() => {});
   const voice = useVoiceInput((text, isFinal) => voiceHandlerRef.current(text, isFinal));
   const listening = voice.status === "listening";
-  voiceHandlerRef.current = (text, isFinal) => {
+  const handleTranscript = (text: string, isFinal: boolean, typed: boolean) => {
+    // Typed test phrases cannot be an echo of the speaker.
     const action = routeTranscript(text, isFinal, {
       sosPhase: sos.state.phase,
-      assistantSpeaking: isSpeakingOrJustSpoke(),
-      echoTexts: recentSpeech(),
+      assistantSpeaking: !typed && isSpeakingOrJustSpoke(),
+      echoTexts: typed ? [] : recentSpeech(3000),
     });
     if (action === null) return;
 
@@ -115,6 +117,7 @@ export default function App() {
       const now = Date.now();
       if (now - lastSosVoiceAt.current < 1500) return;
       lastSosVoiceAt.current = now;
+      voice.reset(); // this phrase is used up
       if (action.reply === "confirm") sos.confirm();
       else if (action.reply === "cancel") sos.cancel();
       else sos.dismiss();
@@ -122,6 +125,7 @@ export default function App() {
     }
     runCommand(action.command);
   };
+  voiceHandlerRef.current = (text, isFinal) => handleTranscript(text, isFinal, false);
 
   const fallDetector = useFallDetector({
     apiUrl: API_URL,
@@ -273,6 +277,12 @@ export default function App() {
         onSosOkay={sos.cancel}
         onSosConfirm={sos.confirm}
         onSosDismiss={sos.dismiss}
+        voiceStatus={voice.status}
+        onSimulatedPhrase={
+          __DEV__ && voiceSimulator
+            ? (text) => handleTranscript(text, true, true)
+            : undefined
+        }
       />
     );
   }
@@ -350,6 +360,16 @@ export default function App() {
           disabled={!fallDetector.running}
         />
         <TrialCounters />
+
+        <Text style={styles.sectionTitle}>Voice</Text>
+        <Text style={styles.statusText}>Microphone: {voice.status}</Text>
+        {__DEV__ && (
+          <ActionButton
+            label={voiceSimulator ? "Hide Voice Test Box" : "Show Voice Test Box"}
+            hint="Adds a text box to the user view for testing voice commands without a microphone."
+            onPress={() => setVoiceSimulator((on) => !on)}
+          />
+        )}
 
         <Text style={styles.sectionTitle}>Navigation</Text>
         <ActionButton

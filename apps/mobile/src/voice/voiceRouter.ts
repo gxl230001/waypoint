@@ -5,11 +5,13 @@
  * The microphone is open all the time, so this is deliberately cautious:
  * - while SOS is on screen it only accepts clear answers to the SOS prompt,
  *   and ignores reply phrases that the app itself is saying,
- * - otherwise it ignores anything heard while the app is speaking,
+ * - otherwise it ignores anything heard while the app is speaking, and
+ *   anything that matches what the app just said,
  * - otherwise it only acts on finished, short phrases, and stays silent on
  *   anything it does not understand instead of nagging.
  */
 import {
+  normalizeSpeech,
   parseCommand,
   parseSosReply,
   type SosPhase,
@@ -31,6 +33,12 @@ export type VoiceAction =
   | { type: "command"; command: Exclude<VoiceCommand, "unknown"> }
   | { type: "sosReply"; reply: SosReply };
 
+/** True when the phrase is just the app's own words coming back. */
+function isEcho(text: string, echoTexts: readonly string[]): boolean {
+  const heard = ` ${normalizeSpeech(text)} `;
+  return echoTexts.some((t) => ` ${normalizeSpeech(t)} `.includes(heard));
+}
+
 export function routeTranscript(
   text: string,
   isFinal: boolean,
@@ -46,6 +54,7 @@ export function routeTranscript(
   if (context.assistantSpeaking || !isFinal) return null;
   const words = text.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0 || words.length > MAX_COMMAND_WORDS) return null;
+  if (isEcho(text, context.echoTexts ?? [])) return null;
 
   const command = parseCommand(text);
   return command === "unknown" ? null : { type: "command", command };

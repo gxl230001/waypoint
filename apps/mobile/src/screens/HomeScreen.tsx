@@ -1,5 +1,6 @@
 import React from "react";
 import {
+  KeyboardAvoidingView,
   Platform,
   SafeAreaView,
   StyleSheet,
@@ -10,6 +11,8 @@ import {
 import { StatusBar } from "expo-status-bar";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { ViewToggle } from "../components/ViewToggle";
+import { VoiceSimulator } from "../voice/VoiceSimulator";
+import type { VoiceStatus } from "../voice/useVoiceInput";
 import { describeDemoCall, targetLabel, type SosState } from "../sos/sosMachine";
 
 export type UserViewMode = "idle" | "navigating" | "sos";
@@ -27,6 +30,16 @@ type HomeScreenProps = {
   onSosOkay: () => void;
   onSosConfirm: () => void;
   onSosDismiss: () => void;
+  voiceStatus: VoiceStatus;
+  /** Set only while the development voice test box is switched on. */
+  onSimulatedPhrase?: (text: string) => void;
+};
+
+const VOICE_TEXT: Record<VoiceStatus, string> = {
+  listening: "Listening for commands",
+  off: "Voice is paused",
+  denied: "Microphone is off. Allow it in Settings.",
+  unavailable: "Voice needs the development build",
 };
 
 const BLUE = "#1B4FE0";
@@ -50,6 +63,8 @@ export function HomeScreen({
   onSosOkay,
   onSosConfirm,
   onSosDismiss,
+  voiceStatus,
+  onSimulatedPhrase,
 }: HomeScreenProps) {
   const sos = mode === "sos";
   const backgroundColor = sos ? RED : BLUE;
@@ -67,6 +82,10 @@ export function HomeScreen({
         />
       )}
 
+      <KeyboardAvoidingView
+        style={styles.body}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
       <Text
         accessibilityRole="header"
         style={styles.logo}
@@ -97,6 +116,11 @@ export function HomeScreen({
           onDismiss={onSosDismiss}
         />
       ) : null}
+
+      {/* Tells the user, truthfully, whether the app can hear them. */}
+      <Text style={styles.voiceStatus}>{VOICE_TEXT[voiceStatus]}</Text>
+      {onSimulatedPhrase ? <VoiceSimulator onSubmit={onSimulatedPhrase} /> : null}
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -246,7 +270,7 @@ function SosView({
       ) : null}
 
       <Text style={styles.sosListening} accessibilityElementsHidden>
-        {listening ? "Listening: say I'm okay" : ""}
+        {listening && counting ? "Listening: say I'm okay" : ""}
       </Text>
     </View>
   );
@@ -392,6 +416,16 @@ const logoFont = Platform.select({
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
+  },
+  body: {
+    flex: 1,
+  },
+  voiceStatus: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontWeight: "600",
+    textAlign: "center",
+    paddingVertical: 6,
   },
   logo: {
     marginTop: 8,

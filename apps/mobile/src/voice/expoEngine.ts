@@ -6,6 +6,7 @@
  * and every call is guarded, so the app still starts there and just reports
  * that voice input is unavailable. Use a development build for the real thing.
  */
+import { requireOptionalNativeModule } from "expo";
 import type { LoopEngine, LoopHandlers } from "./listeningLoop";
 
 type Subscription = { remove: () => void };
@@ -19,6 +20,8 @@ type RecognitionModule = {
 };
 
 function loadModule(): RecognitionModule | null {
+  // Checked first so Expo Go never evaluates a library it cannot run.
+  if (!requireOptionalNativeModule("ExpoSpeechRecognition")) return null;
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const lib = require("expo-speech-recognition");

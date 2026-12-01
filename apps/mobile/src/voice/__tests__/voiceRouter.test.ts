@@ -99,3 +99,16 @@ test("a cancel the app is not saying works while it is speaking", () => {
   assert.deepEqual(during("5 I'm okay", "5"), cancel);
   assert.deepEqual(during("stop", countdownPrompt), cancel);
 });
+
+test("the app's own words are not run as a command after it finishes", () => {
+  const context = {
+    sosPhase: "idle" as const,
+    assistantSpeaking: false,
+    echoTexts: ["Navigation stopped."],
+  };
+  assert.equal(routeTranscript("navigation stopped", true, context), null);
+  assert.deepEqual(routeTranscript("start navigation", true, context), {
+    type: "command",
+    command: "startNavigation",
+  });
+});

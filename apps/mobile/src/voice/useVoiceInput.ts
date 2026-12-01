@@ -13,6 +13,8 @@ export type UseVoiceInput = {
   status: VoiceStatus;
   /** Asks for permission if needed, then starts listening. */
   enable: () => Promise<void>;
+  /** Forgets the current phrase. Call after acting on it. */
+  reset: () => void;
 };
 
 /**
@@ -62,5 +64,7 @@ export function useVoiceInput(
     };
   }, [enable]);
 
-  return { status, enable };
+  const reset = useCallback(() => loopRef.current?.reset(), []);
+
+  return { status, enable, reset };
 }

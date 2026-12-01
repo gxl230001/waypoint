@@ -86,3 +86,46 @@ test("stop aborts, cancels a pending restart and ignores late results", () => {
   assert.deepEqual(t.heard, []);
   assert.equal(t.loop.getStatus(), "stopped");
 });
+
+test("a partial phrase that stops changing is delivered as final, once", () => {
+  const t = setup();
+  const finals: string[] = [];
+  const original = t.loop;
+  original.start();
+  t.handlers().onResult("start", false);
+  t.handlers().onResult("start navigation", false);
+  assert.equal(t.timers.length, 1);
+  assert.equal(t.timers[0].ms, 1200);
+  t.timers.shift()!.fn();
+  finals.push(...t.heard);
+  assert.deepEqual(finals, ["start", "start navigation", "start navigation"]);
+  assert.equal(t.engine.aborts, 1);
+  // A late result from the used-up session is dropped.
+  t.handlers().onResult("start navigation", true);
+  assert.equal(t.heard.length, 3);
+  // The next session listens normally.
+  t.handlers().onEnd();
+  t.timers.shift()!.fn();
+  t.handlers().onResult("stop", true);
+  assert.equal(t.heard.at(-1), "stop");
+});
+
+test("a real final result cancels the pending settle", () => {
+  const t = setup();
+  t.loop.start();
+  t.handlers().onResult("stop", false);
+  t.handlers().onResult("stop", true);
+  assert.equal(t.timers.length, 0);
+});
+
+test("reset drops the pending phrase and our own abort is not a failure", () => {
+  const t = setup();
+  t.loop.start();
+  t.handlers().onResult("i am okay", false);
+  t.loop.reset();
+  t.handlers().onError("aborted");
+  t.handlers().onEnd();
+  assert.equal(t.timers.length, 1);
+  assert.equal(t.timers[0].ms, 250);
+  assert.deepEqual(t.heard, ["i am okay"]);
+});
