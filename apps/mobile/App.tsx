@@ -16,6 +16,8 @@ import {
   type ImuSummary,
 } from "./src/imu/ImuCollectionPanel";
 import { SettingsPanel } from "./src/settings/SettingsPanel";
+import { useGuidedRoute } from "./src/navigation/useGuidedRoute";
+import type { RouteSnapshot } from "./src/navigation/guidedRoute";
 
 import { HomeScreen, type UserViewMode } from "./src/screens/HomeScreen";
 import {
@@ -32,7 +34,8 @@ import { speak, stopSpeaking } from "./src/services/speech";
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
 
 const DEMO_DESTINATION = "JO 4.102";
-const DEMO_INSTRUCTION = "Keep walking 40 steps\nTurn left in 2 minutes";
+/** How long the arrival screen stays up before returning to the chat screen. */
+const ARRIVED_HOLD_MS = 8000;
 const SOS_MESSAGE = "SOS. Please respond.";
 
 export default function App() {
@@ -50,7 +53,7 @@ export default function App() {
   const [fallAlert, setFallAlert] = useState<{ probability: number } | null>(null);
   const [sosActive, setSosActive] = useState(false);
   const [message, setMessage] = useState(
-    "Welcome. Hold to chat, or start navigation."
+    "Welcome. Hold to chat and say begin navigation."
   );
 
   const handleFall = useCallback((probability: number) => {
@@ -60,6 +63,23 @@ export default function App() {
     speak(SOS_MESSAGE, "hazard");
     cue("hazard");
   }, []);
+
+  const guidedRoute = useGuidedRoute({
+    paused: sosActive,
+    onGuidance: (event) => setMessage(event.text),
+  });
+  const route = guidedRoute.snapshot;
+
+  // After arriving, hold the arrival screen briefly, then end navigation.
+  const stopRoute = guidedRoute.stop;
+  useEffect(() => {
+    if (route.phase !== "arrived") return;
+    const timer = setTimeout(() => {
+      stopRoute();
+      setNavigationActive(false);
+    }, ARRIVED_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [route.phase, stopRoute]);
 
   const fallDetector = useFallDetector({
     apiUrl: API_URL,
@@ -113,13 +133,12 @@ export default function App() {
 
   function startNavigation() {
     setNavigationActive(true);
-    const spoken = `Headed to ${DEMO_DESTINATION}. ${DEMO_INSTRUCTION.replace(/\n/g, ". ")}`;
-    setMessage(spoken);
-    speak(spoken, "direction");
-    cue("confirm");
+    // The route speaks the first direction and plays its haptic itself.
+    void guidedRoute.start(`Headed to ${DEMO_DESTINATION}. `);
   }
 
   function stopNavigation() {
+    guidedRoute.stop();
     setNavigationActive(false);
     setMessage("Navigation stopped.");
     speak("Navigation stopped.", "direction");
@@ -137,7 +156,7 @@ export default function App() {
     setSosActive(false);
     setFallAlert(null);
     const next = navigationActive
-      ? `Headed to ${DEMO_DESTINATION}. ${DEMO_INSTRUCTION.replace(/\n/g, ". ")}`
+      ? `SOS cancelled. ${describeRoute(route)}`
       : "SOS cancelled.";
     setMessage(next);
     speak(next, "direction", { force: true });
@@ -150,7 +169,9 @@ export default function App() {
   }
 
   function announceStatus() {
-    speak(message, "direction", { force: true });
+    const text =
+      navigationActive && !sosActive ? describeRoute(route) : message;
+    speak(text, "direction", { force: true });
   }
 
   function say(text: string) {
@@ -175,8 +196,12 @@ export default function App() {
           handleSosReply(result.text);
           break;
         }
-        // Outside SOS we only show the transcript for now.
-        setMessage(result.text ? `Heard: "${result.text}"` : "Heard nothing.");
+        if (!result.text) {
+          say("I did not hear anything. Say begin navigation to start.");
+          break;
+        }
+        setMessage(`Heard: "${result.text}"`);
+        runCommand(parseCommand(result.text));
         break;
       case "tooShort":
         say("Hold the button while you speak.");
@@ -256,7 +281,7 @@ export default function App() {
         }
         say(
           navigationActive
-            ? `Headed to ${DEMO_DESTINATION}.`
+            ? `Headed to ${DEMO_DESTINATION}. ${describeRoute(route)}`
             : "Navigation is stopped."
         );
         break;
@@ -289,7 +314,7 @@ export default function App() {
       <HomeScreen
         mode={userMode}
         destination={DEMO_DESTINATION}
-        instruction={DEMO_INSTRUCTION}
+        route={route}
         listening={listening}
         onSpeakPressIn={handleSpeakPressIn}
         onSpeakPressOut={() => {
@@ -325,8 +350,15 @@ export default function App() {
             Backend: {apiStatus}
           </Text>
           <Text style={styles.statusText}>
-            Navigation: {navigationActive ? "Active (demo)" : "Stopped"}
+            Navigation: {navigationActive ? `Active (${route.phase})` : "Stopped"}
           </Text>
+          {navigationActive && (
+            <Text style={styles.statusText}>
+              Route: leg {route.legIndex + 1}, {route.steps}
+              {route.targetSteps ? `/${route.targetSteps}` : ""} steps,{" "}
+              {Math.round(route.turnedDeg)}° turned
+            </Text>
+          )}
           <Text style={styles.statusText}>
             IMU recording:{" "}
             {imu.recording
@@ -387,7 +419,7 @@ export default function App() {
         <Text style={styles.sectionTitle}>Navigation</Text>
         <ActionButton
           label="Start Demo Navigation"
-          hint="Starts a demonstration. This does not provide real directions."
+          hint="Walk 10 steps, turn right, walk 3 steps. Progress is tracked with the motion sensors."
           onPress={startNavigation}
           disabled={navigationActive}
           primary
@@ -396,6 +428,21 @@ export default function App() {
           label="Stop Navigation"
           onPress={stopNavigation}
           disabled={!navigationActive}
+        />
+        {guidedRoute.error && (
+          <Text style={styles.statusText}>{guidedRoute.error}</Text>
+        )}
+        <ActionButton
+          label="Simulate Step"
+          hint="Counts one step without walking, for testing."
+          onPress={guidedRoute.simulateStep}
+          disabled={route.phase !== "walking"}
+        />
+        <ActionButton
+          label="Simulate Right Turn"
+          hint="Turns 90 degrees right without moving, for testing."
+          onPress={() => guidedRoute.simulateTurn(90)}
+          disabled={route.phase !== "turning"}
         />
 
         <Text style={styles.sectionTitle}>IMU data collection</Text>
@@ -432,14 +479,24 @@ export default function App() {
         </View>
 
         <Text style={styles.disclaimer}>
-          Prototype only. No real route guidance or obstacle detection is
-          available yet. Sensor recordings are experimental research data,
+          Prototype only. Demo navigation follows a fixed route (10 steps,
+          turn right, 3 steps) checked with the motion sensors; there is no
+          real map routing or obstacle detection yet. Sensor recordings are experimental research data,
           saved on this device as CSV files. They are uploaded only when you
           tap Upload to Backend.
         </Text>
       </ScrollView>
     </SafeAreaView>
   );
+}
+
+/** What "repeat" and "status" say while navigating. */
+function describeRoute(route: RouteSnapshot): string {
+  if (route.phase === "walking" && route.targetSteps > 0) {
+    const left = route.targetSteps - route.steps;
+    return `${route.instruction} ${left} ${left === 1 ? "step" : "steps"} to go.`;
+  }
+  return route.instruction;
 }
 
 const styles = StyleSheet.create({

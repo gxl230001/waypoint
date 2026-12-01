@@ -32,7 +32,8 @@ const RULES: ReadonlyArray<{ command: VoiceCommand; pattern: RegExp }> = [
   { command: "settings", pattern: /\b(settings?|options|preferences)\b/ },
   { command: "status", pattern: /\b(status|where am i|what is happening)\b/ },
   { command: "stopNavigation", pattern: /\b(stop|end|pause|quit)\b/ },
-  { command: "startNavigation", pattern: /\b(start|begin|go|navigate|navigation)\b/ },
+  // "begin navigation" is the demo's start phrase; the rest are synonyms.
+  { command: "startNavigation", pattern: /\b(begin navigation|start|begin|go|navigate|navigation)\b/ },
   { command: "help", pattern: /\b(help|commands|what can i say)\b/ },
 ];
 
@@ -55,7 +56,7 @@ export function parseCommand(text: string): VoiceCommand {
 }
 
 export const HELP_TEXT =
-  "You can say: start navigation, stop, repeat, status, settings, I am okay, or help me for emergencies.";
+  "You can say: begin navigation, stop, repeat, status, settings, I am okay, or help me for emergencies.";
 
 /**
  * What the user said while SOS is asking "Please respond".

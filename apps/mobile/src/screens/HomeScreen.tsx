@@ -9,13 +9,14 @@ import {
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { ViewToggle } from "../components/ViewToggle";
+import type { RouteSnapshot } from "../navigation/guidedRoute";
 
 export type UserViewMode = "idle" | "navigating" | "sos";
 
 type HomeScreenProps = {
   mode: UserViewMode;
   destination: string;
-  instruction: string;
+  route: RouteSnapshot;
   listening: boolean;
   onSpeakPressIn: () => void;
   onSpeakPressOut: () => void;
@@ -35,7 +36,7 @@ const PILL_FILL = "rgba(255, 255, 255, 0.28)";
 export function HomeScreen({
   mode,
   destination,
-  instruction,
+  route,
   listening,
   onSpeakPressIn,
   onSpeakPressOut,
@@ -74,7 +75,7 @@ export function HomeScreen({
       {mode === "navigating" ? (
         <NavigationView
           destination={destination}
-          instruction={instruction}
+          route={route}
           onRepeatPress={onRepeatPress}
         />
       ) : null}
@@ -109,7 +110,7 @@ function IdleChat({
         onPressOut={onSpeakPressOut}
         accessibilityRole="button"
         accessibilityLabel={listening ? "Listening" : "Hold to chat"}
-        accessibilityHint="Hold while you say a command, such as start navigation, stop, repeat, or help me. Release when done."
+        accessibilityHint="Hold while you say a command, such as begin navigation, stop, repeat, or help me. Release when done."
         accessibilityState={{ busy: listening }}
         activeOpacity={0.85}
       >
@@ -126,13 +127,14 @@ function IdleChat({
 
 function NavigationView({
   destination,
-  instruction,
+  route,
   onRepeatPress,
 }: {
   destination: string;
-  instruction: string;
+  route: RouteSnapshot;
   onRepeatPress: () => void;
 }) {
+  const instruction = route.instruction;
   return (
     <View style={styles.stack}>
       <View
@@ -144,19 +146,40 @@ function NavigationView({
         <Text style={styles.pillText}>Headed to: {destination}</Text>
       </View>
 
-      <View
-        style={styles.glyphArea}
-        accessible
-        accessibilityLabel="Turn right"
-      >
-        <TurnGlyph />
+      <View style={styles.glyphArea}>
+        {route.phase === "turning" ? (
+          <View accessible accessibilityLabel={instruction}>
+            <TurnGlyph
+              direction={/\bleft\b/i.test(instruction) ? "left" : "right"}
+            />
+          </View>
+        ) : route.phase === "arrived" ? (
+          <Text
+            accessibilityRole="text"
+            style={styles.bigStatus}
+          >
+            Arrived
+          </Text>
+        ) : (
+          <View
+            accessible
+            accessibilityLabel={`${route.steps} of ${route.targetSteps} steps`}
+            style={styles.stepCounter}
+          >
+            <Text style={styles.stepCount}>
+              {route.steps}
+              <Text style={styles.stepTarget}>/{route.targetSteps}</Text>
+            </Text>
+            <Text style={styles.stepLabel}>steps</Text>
+          </View>
+        )}
       </View>
 
       <View
         accessible
         accessibilityRole="text"
         accessibilityLiveRegion="polite"
-        accessibilityLabel={instruction.replace(/\n/g, ". ")}
+        accessibilityLabel={instruction}
         style={styles.pill}
       >
         <Text style={styles.instructionText}>{instruction}</Text>
@@ -306,13 +329,23 @@ function SpeakerIcon() {
   );
 }
 
-function TurnGlyph() {
+/**
+ * A road-sign style turn arrow: a stem going up, a rounded corner, then a
+ * short bar ending in an arrowhead. Drawn for a right turn and mirrored for
+ * a left one.
+ */
+function TurnGlyph({ direction }: { direction: "left" | "right" }) {
   return (
-    <View style={styles.turnGlyph}>
+    <View
+      style={[
+        styles.turnGlyph,
+        direction === "left" && { transform: [{ scaleX: -1 }] },
+      ]}
+    >
       <View style={styles.turnStem} />
-      <View style={styles.turnArc} />
+      <View style={styles.turnCorner} />
+      <View style={styles.turnBar} />
       <View style={styles.turnHead} />
-      <View style={styles.turnDot} />
     </View>
   );
 }
@@ -401,6 +434,30 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     textAlign: "center",
     lineHeight: 30,
+  },
+  stepCounter: {
+    alignItems: "center",
+  },
+  stepCount: {
+    color: "#FFFFFF",
+    fontSize: 120,
+    fontWeight: "800",
+  },
+  stepTarget: {
+    fontSize: 56,
+    fontWeight: "700",
+    color: "rgba(255, 255, 255, 0.75)",
+  },
+  stepLabel: {
+    color: "#FFFFFF",
+    fontSize: 26,
+    fontWeight: "700",
+    marginTop: -8,
+  },
+  bigStatus: {
+    color: "#FFFFFF",
+    fontSize: 64,
+    fontWeight: "800",
   },
   glyphArea: {
     flex: 1,
@@ -522,47 +579,47 @@ const styles = StyleSheet.create({
     width: 220,
     height: 180,
   },
+  // Arrow geometry in a 220 x 180 box. The line is 26 thick.
   turnStem: {
     position: "absolute",
-    left: 28,
-    top: 88,
-    width: 18,
+    left: 40,
+    top: 102,
+    width: 26,
     height: 78,
     backgroundColor: "#FFFFFF",
-    borderRadius: 9,
+    borderBottomLeftRadius: 13,
+    borderBottomRightRadius: 13,
   },
-  turnArc: {
+  turnCorner: {
     position: "absolute",
-    left: 28,
-    top: 18,
-    width: 118,
-    height: 88,
-    borderTopWidth: 18,
-    borderRightWidth: 18,
+    left: 40,
+    top: 40,
+    width: 76,
+    height: 76,
+    borderTopWidth: 26,
+    borderLeftWidth: 26,
     borderColor: "#FFFFFF",
-    borderTopRightRadius: 90,
-    backgroundColor: "transparent",
+    borderTopLeftRadius: 62,
+  },
+  turnBar: {
+    position: "absolute",
+    left: 110,
+    top: 40,
+    width: 46,
+    height: 26,
+    backgroundColor: "#FFFFFF",
   },
   turnHead: {
     position: "absolute",
-    left: 122,
-    top: 78,
+    left: 154,
+    top: 15,
     width: 0,
     height: 0,
-    borderLeftWidth: 22,
-    borderRightWidth: 22,
-    borderTopWidth: 34,
-    borderLeftColor: "transparent",
-    borderRightColor: "transparent",
-    borderTopColor: "#FFFFFF",
-  },
-  turnDot: {
-    position: "absolute",
-    right: 18,
-    top: 64,
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: "#FFFFFF",
+    borderTopWidth: 38,
+    borderBottomWidth: 38,
+    borderLeftWidth: 52,
+    borderTopColor: "transparent",
+    borderBottomColor: "transparent",
+    borderLeftColor: "#FFFFFF",
   },
 });

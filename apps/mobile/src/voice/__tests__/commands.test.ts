@@ -11,6 +11,8 @@ test("normalizes case, punctuation and spacing", () => {
 test("recognizes each command", () => {
   const cases: Array<[string, ReturnType<typeof parseCommand>]> = [
     ["start navigation", "startNavigation"],
+    ["begin navigation", "startNavigation"],
+    ["Begin navigation.", "startNavigation"],
     ["let's go", "startNavigation"],
     ["stop", "stopNavigation"],
     ["stop navigation", "stopNavigation"],
