@@ -106,8 +106,8 @@ export function SettingsPanel() {
 
       <Text style={styles.groupTitle}>Emergency contact</Text>
       <Text style={styles.help}>
-        Used by the SOS feature. If none is set, SOS uses the default emergency
-        number (demo only, no real call is placed).
+        Used by the SOS feature. Saying "no" during SOS opens a call to this
+        contact. Emergency services such as 911 are never dialed.
       </Text>
       <TextInput
         style={styles.input}

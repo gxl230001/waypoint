@@ -56,3 +56,37 @@ export function parseCommand(text: string): VoiceCommand {
 
 export const HELP_TEXT =
   "You can say: start navigation, stop, repeat, status, settings, I am okay, or help me for emergencies.";
+
+/**
+ * What the user said while SOS is asking "Please respond".
+ * - "fine": they are okay, cancel SOS.
+ * - "no": they need help, contact the emergency contact.
+ * A negated "fine" ("not fine", "I'm not fine") counts as "no", and so does
+ * "no" without "fine". "No, I'm fine" means fine.
+ */
+export type SosReply = "fine" | "no" | "unknown";
+
+export function parseSosReply(text: string): SosReply {
+  const normalized = normalizeSpeech(text);
+  if (/\b(not|isnt|arent|im not|am not) (feeling )?fine\b/.test(normalized)) {
+    return "no";
+  }
+  if (/\bfine\b/.test(normalized)) return "fine";
+  if (/\bno\b/.test(normalized)) return "no";
+  return "unknown";
+}
+
+/** Short emergency-service numbers we must never dial from the app. */
+const EMERGENCY_SERVICE_NUMBERS = new Set(["911", "112", "999", "000", "110", "119", "100", "101", "102", "108", "933"]);
+
+/**
+ * Turns a saved contact number into a tel: URL, or null when it must not be
+ * dialed: empty, or an emergency-service number such as 911.
+ */
+export function contactTelUrl(phone: string): string | null {
+  const dialable = phone.replace(/[^0-9+]/g, "");
+  const digits = dialable.replace(/\D/g, "");
+  if (digits.length < 4) return null;
+  if (EMERGENCY_SERVICE_NUMBERS.has(digits.replace(/^1(?=911$)/, ""))) return null;
+  return `tel:${dialable}`;
+}

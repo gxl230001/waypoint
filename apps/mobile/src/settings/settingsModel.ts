@@ -24,7 +24,7 @@ export type Settings = {
   hapticsEnabled: boolean;
   textScale: TextScale;
   highContrast: boolean;
-  /** Null until the user adds one. SOS falls back to the demo emergency number. */
+  /** Null until the user adds one. SOS never falls back to 911. */
   emergencyContact: EmergencyContact | null;
 };
 

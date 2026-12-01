@@ -17,7 +17,8 @@ type HomeScreenProps = {
   destination: string;
   instruction: string;
   listening: boolean;
-  onSpeakPress: () => void;
+  onSpeakPressIn: () => void;
+  onSpeakPressOut: () => void;
   onRepeatPress: () => void;
   onOpenDevView: () => void;
 };
@@ -36,7 +37,8 @@ export function HomeScreen({
   destination,
   instruction,
   listening,
-  onSpeakPress,
+  onSpeakPressIn,
+  onSpeakPressOut,
   onRepeatPress,
   onOpenDevView,
 }: HomeScreenProps) {
@@ -62,7 +64,11 @@ export function HomeScreen({
       </Text>
 
       {mode === "idle" ? (
-        <IdleChat listening={listening} onSpeakPress={onSpeakPress} />
+        <IdleChat
+          listening={listening}
+          onSpeakPressIn={onSpeakPressIn}
+          onSpeakPressOut={onSpeakPressOut}
+        />
       ) : null}
 
       {mode === "navigating" ? (
@@ -76,7 +82,8 @@ export function HomeScreen({
       {mode === "sos" ? (
         <SosView
           listening={listening}
-          onSpeakPress={onSpeakPress}
+          onSpeakPressIn={onSpeakPressIn}
+          onSpeakPressOut={onSpeakPressOut}
           onRepeatPress={onRepeatPress}
         />
       ) : null}
@@ -84,25 +91,29 @@ export function HomeScreen({
   );
 }
 
+type HoldHandlers = {
+  onSpeakPressIn: () => void;
+  onSpeakPressOut: () => void;
+};
+
 function IdleChat({
   listening,
-  onSpeakPress,
-}: {
-  listening: boolean;
-  onSpeakPress: () => void;
-}) {
+  onSpeakPressIn,
+  onSpeakPressOut,
+}: { listening: boolean } & HoldHandlers) {
   return (
     <View style={styles.idleBody}>
       <TouchableOpacity
         style={styles.micHitArea}
-        onPress={onSpeakPress}
+        onPressIn={onSpeakPressIn}
+        onPressOut={onSpeakPressOut}
         accessibilityRole="button"
-        accessibilityLabel={listening ? "Listening" : "Tap to chat"}
-        accessibilityHint="Then say a command, such as start navigation, stop, repeat, or help me."
+        accessibilityLabel={listening ? "Listening" : "Hold to chat"}
+        accessibilityHint="Hold while you say a command, such as start navigation, stop, repeat, or help me. Release when done."
         accessibilityState={{ busy: listening }}
         activeOpacity={0.85}
       >
-        <ArcLabel text={listening ? "listening..." : "tap to chat"} />
+        <ArcLabel text={listening ? "listening..." : "hold to chat"} />
         <View
           style={[styles.micCircle, listening && styles.micCircleListening]}
         >
@@ -162,13 +173,13 @@ function NavigationView({
 
 function SosView({
   listening,
-  onSpeakPress,
+  onSpeakPressIn,
+  onSpeakPressOut,
   onRepeatPress,
 }: {
   listening: boolean;
-  onSpeakPress: () => void;
   onRepeatPress: () => void;
-}) {
+} & HoldHandlers) {
   return (
     <View style={styles.stack}>
       <View style={styles.glyphArea}>
@@ -196,9 +207,10 @@ function SosView({
       </View>
 
       <SpeakerControl
-        label="Speak"
-        hint="Double tap to speak a response, such as I am okay."
-        onPress={onSpeakPress}
+        label="Hold to speak"
+        hint="Hold while you speak a response, such as I am fine. Release when done."
+        onPressIn={onSpeakPressIn}
+        onPressOut={onSpeakPressOut}
         busy={listening}
       />
     </View>
@@ -209,17 +221,23 @@ function SpeakerControl({
   label,
   hint,
   onPress,
+  onPressIn,
+  onPressOut,
   busy = false,
 }: {
   label: string;
   hint: string;
-  onPress: () => void;
+  onPress?: () => void;
+  onPressIn?: () => void;
+  onPressOut?: () => void;
   busy?: boolean;
 }) {
   return (
     <TouchableOpacity
       style={styles.speakerWrap}
       onPress={onPress}
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
       accessibilityRole="button"
       accessibilityLabel={busy ? "Listening" : label}
       accessibilityHint={hint}

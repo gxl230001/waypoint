@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
+  Linking,
   SafeAreaView,
   ScrollView,
   StyleSheet,
@@ -17,8 +18,14 @@ import {
 import { SettingsPanel } from "./src/settings/SettingsPanel";
 
 import { HomeScreen, type UserViewMode } from "./src/screens/HomeScreen";
-import { HELP_TEXT, parseCommand } from "./src/voice/commands";
-import { unavailableRecognizer, type VoiceRecognizer } from "./src/voice/recognizer";
+import {
+  HELP_TEXT,
+  contactTelUrl,
+  parseCommand,
+  parseSosReply,
+} from "./src/voice/commands";
+import { useSettings } from "./src/settings/useSettings";
+import { useHoldToTalk } from "./src/voice/recognizer";
 import { cue } from "./src/services/haptics";
 import { speak, stopSpeaking } from "./src/services/speech";
 
@@ -28,13 +35,11 @@ const DEMO_DESTINATION = "JO 4.102";
 const DEMO_INSTRUCTION = "Keep walking 40 steps\nTurn left in 2 minutes";
 const SOS_MESSAGE = "SOS. Please respond.";
 
-// Replace with a real recognizer once a development build includes speech
-// recognition. See src/voice/recognizer.ts.
-const recognizer: VoiceRecognizer = unavailableRecognizer;
-
 export default function App() {
   const [screen, setScreen] = useState<"home" | "tools">("home");
-  const [listening, setListening] = useState(false);
+  const holdToTalk = useHoldToTalk(API_URL);
+  const { settings } = useSettings();
+  const listening = holdToTalk.recording || holdToTalk.transcribing;
   const [apiStatus, setApiStatus] = useState("Not checked");
   const [navigationActive, setNavigationActive] = useState(false);
   const [imu, setImu] = useState<ImuSummary>({
@@ -45,7 +50,7 @@ export default function App() {
   const [fallAlert, setFallAlert] = useState<{ probability: number } | null>(null);
   const [sosActive, setSosActive] = useState(false);
   const [message, setMessage] = useState(
-    "Welcome. Tap to chat, or start navigation."
+    "Welcome. Hold to chat, or start navigation."
   );
 
   const handleFall = useCallback((probability: number) => {
@@ -153,31 +158,73 @@ export default function App() {
     speak(text, "info", { force: true });
   }
 
-  async function handleSpeakPress() {
-    if (listening) return;
+  // Hold-to-talk: recording runs while the speak button is held down.
+  function handleSpeakPressIn() {
+    if (holdToTalk.transcribing) return;
+    stopSpeaking();
     cue("confirm");
+    holdToTalk.start();
+  }
 
-    if (!recognizer.isAvailable()) {
+  async function handleSpeakPressOut() {
+    const result = await holdToTalk.stop();
+    switch (result.kind) {
+      case "transcript":
+        console.log(`[voice] heard: "${result.text}"`);
+        if (sosActive) {
+          handleSosReply(result.text);
+          break;
+        }
+        // Outside SOS we only show the transcript for now.
+        setMessage(result.text ? `Heard: "${result.text}"` : "Heard nothing.");
+        break;
+      case "tooShort":
+        say("Hold the button while you speak.");
+        break;
+      case "error":
+        setMessage(`Voice input failed: ${result.message}`);
+        break;
+    }
+  }
+
+  function handleSosReply(text: string) {
+    const reply = parseSosReply(text);
+    console.log(`[voice] SOS reply: ${reply}`);
+    switch (reply) {
+      case "fine":
+        dismissSos();
+        break;
+      case "no":
+        void callEmergencyContact();
+        break;
+      default:
+        say("Say fine if you are okay, or no if you need help.");
+    }
+  }
+
+  // Opens the phone dialer for the saved contact. SOS stays active. This
+  // never dials emergency services; contactTelUrl refuses numbers like 911.
+  async function callEmergencyContact() {
+    const contact = settings.emergencyContact;
+    if (!contact) {
+      say("No emergency contact is set. Add one in dev view settings.");
+      return;
+    }
+    const url = contactTelUrl(contact.phone);
+    if (!url) {
       say(
-        "Voice input needs a development build and is not available yet. " +
-          "Switch to dev view to use the buttons."
+        `${contact.name}'s number cannot be called from Waypoint. ` +
+          "Change it in dev view settings."
       );
       return;
     }
-
-    setListening(true);
+    say(`Calling ${contact.name}.`);
+    cue("hazard");
     try {
-      const heard = await recognizer.listen();
-      if (heard === null) {
-        say("I did not hear anything. Tap to speak and try again.");
-        return;
-      }
-      runCommand(parseCommand(heard));
+      await Linking.openURL(url);
     } catch (error) {
-      console.error("Voice input failed:", error);
-      say("Voice input failed. Please try again.");
-    } finally {
-      setListening(false);
+      console.error("[voice] could not open dialer:", error);
+      say(`Could not start a call to ${contact.name}.`);
     }
   }
 
@@ -244,8 +291,9 @@ export default function App() {
         destination={DEMO_DESTINATION}
         instruction={DEMO_INSTRUCTION}
         listening={listening}
-        onSpeakPress={() => {
-          void handleSpeakPress();
+        onSpeakPressIn={handleSpeakPressIn}
+        onSpeakPressOut={() => {
+          void handleSpeakPressOut();
         }}
         onRepeatPress={announceStatus}
         onOpenDevView={() => setScreen("tools")}
@@ -324,6 +372,15 @@ export default function App() {
           label="Stop Fall Detection"
           onPress={fallDetector.stop}
           disabled={!fallDetector.running}
+        />
+        <ActionButton
+          label="Trigger SOS (test)"
+          hint="Shows the SOS screen in the user view, as if a fall was detected."
+          onPress={() => {
+            activateSos();
+            setScreen("home");
+          }}
+          disabled={sosActive}
         />
         <TrialCounters />
 
