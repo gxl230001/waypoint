@@ -169,54 +169,86 @@ The health check should return:
 
 ## 6. Run the Demo on an iPhone
 
-Open a third terminal window and navigate to the mobile app:
+There are two ways to run the app. Voice recognition only works in the second.
+
+| | Expo Go | Development build |
+|---|---|---|
+| Needs Xcode | No | Yes, once, to build (can be a teammate's Mac) |
+| Screens, fall detection, SOS buttons, routes, map | Yes | Yes |
+| Always-on voice input | **No** | Yes |
+
+### Expo Go
 
 ```bash
-cd waypoint/apps/mobile
+cd apps/mobile
+npx expo start --go --lan
 ```
 
-Sign in to Expo if necessary:
+`--go` is needed because the project includes `expo-dev-client`. Scan the QR code with the iPhone camera. The phone and computer must be on the same Wi-Fi.
+
+To test voice commands here: open **Demo view → Voice → Show Voice Test Box**, then type a phrase (or use the keyboard's dictation key) on the user view. This tests what the app does with a phrase, not the microphone.
+
+### Development build (voice input)
+
+On a Mac with Xcode, with the iPhone connected:
 
 ```bash
-npx expo login
+cd apps/mobile
+npm install
+npx expo run:ios --device
 ```
 
-Start the development server:
+The first build asks for Apple signing. Turn on Developer Mode on the iPhone if asked. With a free Apple ID the app has to be reinstalled after about 7 days.
+
+After it is installed, JavaScript changes load from any computer running:
 
 ```bash
-npx expo start --lan
+npx expo start --dev-client --lan
 ```
 
-Then:
-
-1. Ensure your iPhone and development computer are on the same reachable Wi-Fi network.
-2. Open Expo Go on the iPhone.
-3. Scan the newly generated QR code.
-4. Wait for the app to load.
-
-If the local connection fails, try:
-
-```bash
-npx expo start --tunnel
-```
-
-The tunnel may help with the Expo development server connection. The FastAPI backend still needs to be reachable from the phone using the configured API URL.
+Rebuild only after adding native packages or changing `app.json`.
 
 ## 7. Demo Features
 
-| Feature | Current behavior |
-|---|---|
-| Start Demo Navigation | Announces that the demo has started |
-| Stop Navigation | Stops the demo and announces that navigation has stopped |
-| Activity selector | Chooses the label for the next IMU recording (locked while recording) |
-| Start / Stop Recording | Records accelerometer and gyroscope at a 20 ms target interval, then saves a CSV on the phone |
-| Share CSV File | Opens the iOS share sheet (Save to Files, AirDrop, ...) |
-| Upload to Backend | Optional. Sends one recording to the backend. Never automatic |
-| Test Haptic Feedback | Triggers a haptic response |
-| Check Backend Connection | Calls the FastAPI `/health` endpoint |
-| Read Current Status Aloud | Speaks the latest status message |
+### User view
 
-See section 8 for the full IMU data collection workflow.
+| Feature | Behavior |
+|---|---|
+| Big button | Starts navigation and reads the directions, or repeats them |
+| Voice | Always listening in a development build. The line at the bottom says whether the app can hear you |
+| Navigation | Follows the saved route chosen in the demo view. With none chosen, reads fixed **demo directions** |
+| Fall detection | Runs automatically. A score of 0.9 or higher twice in a row starts SOS. A warning appears if it stops working |
+| SOS | 10 second countdown, then a confirmation with another 10 seconds. No answer continues to the demo call screen. **No real call is placed** |
+| Cancel SOS | Say "I am okay" or "stop", or tap **I'm OK**. The countdown starts after the spoken prompt |
+
+Voice commands: start navigation, stop, repeat, status, settings (or demo view), user view, help, help me.
+
+### Demo view
+
+Live status (backend, microphone, fall score, SOS), a map of the chosen route, navigation controls with **Simulate 5 Steps**, route recording and saved routes, fall detection with a trial scorecard and recent high scores, the voice test box (development builds and Expo Go dev mode), IMU data collection, and settings.
+
+### Following a route
+
+1. In **Saved routes**, record a walk holding the phone upright, or tap **Save Fake Route (Demo)**.
+2. Tap **Use For Navigation**.
+3. Return to the user view and start navigation.
+
+Guidance replays step counts and compass headings. It does not know your true position and **cannot detect obstacles**. The map path is an estimate that assumes a 0.7 m stride. iPhone reports steps in batches, so spoken cues can lag a few steps.
+
+### Settings
+
+Speech rate, haptics, text size and high contrast apply to the app. Detail level changes how much route guidance says. The emergency contact is named by SOS.
+
+### Suggested demo script
+
+1. Demo view: confirm the backend says **Connected** and choose a saved route to show on the map.
+2. User view: say "start navigation".
+3. Trigger SOS by saying "help me", or with a safe simulated fall (drop the phone onto a cushion; the model may not react).
+4. Wait for the prompt, then say "I am okay".
+
+### Not verified yet
+
+Automated tests cover the logic. Speech recognition, hearing the user over the app's own voice, fall detection accuracy, step and compass guidance, the map and VoiceOver all still need testing on a real iPhone.
 
 ## 8. IMU Data Collection
 
@@ -378,13 +410,13 @@ Check the following:
 Try restarting Expo:
 
 ```bash
-npx expo start --clear --lan
+npx expo start --go --clear --lan
 ```
 
 If necessary, try the tunnel option:
 
 ```bash
-npx expo start --tunnel
+npx expo start --go --tunnel
 ```
 
 ### The IMU recording is interrupted or shows a warning
@@ -446,9 +478,9 @@ source .venv/bin/activate
 
 1. ~~Persist and export labeled IMU recordings.~~ Done (see section 8).
 2. Build the Python data preprocessing and model training pipeline.
-3. Integrate trained model inference on the iPhone.
+3. Run model inference on the iPhone instead of the backend.
 4. Implement pedestrian map data and route planning.
-5. Combine position estimates, route progress, speech, and haptics.
+5. Improve position estimates for route guidance.
 6. Evaluate localization reliability and accessibility in controlled testing.
 
 ---
