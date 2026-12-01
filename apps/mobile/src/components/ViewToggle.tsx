@@ -9,7 +9,7 @@ type ViewToggleProps = {
   onDark?: boolean;
 };
 
-/** Small pill in the top right corner that switches between user and dev view. */
+/** Small pill in the top right corner that switches between user and demo view. */
 export function ViewToggle({ label, hint, onPress, onDark = false }: ViewToggleProps) {
   return (
     <View style={styles.row}>

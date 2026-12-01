@@ -18,6 +18,7 @@ import type { SosReason } from "./src/sos/sosMachine";
 import { useSos } from "./src/sos/useSos";
 import { SettingsPanel } from "./src/settings/SettingsPanel";
 import { RoutePanel } from "./src/route/RoutePanel";
+import { RouteMap } from "./src/route/RouteMap";
 import { guidanceView } from "./src/route/guidance";
 import { useRouteGuidance } from "./src/route/useRouteGuidance";
 import type { Route } from "./src/route/types";
@@ -61,6 +62,7 @@ export default function App() {
 
   /** The saved route to follow. With none chosen, navigation is a fixed demo. */
   const [selectedRoute, setSelectedRoute] = useState<Route | null>(null);
+  const [viewedRoute, setViewedRoute] = useState<Route | null>(null);
   const sosActiveRef = useRef(false);
 
   const guidance = useRouteGuidance((cues) => {
@@ -176,6 +178,11 @@ export default function App() {
   const handleImuMessage = useCallback((text: string) => setMessage(text), []);
   const handleImuSummary = useCallback((summary: ImuSummary) => setImu(summary), []);
 
+  // The demo view shows the connection state without needing a button press.
+  useEffect(() => {
+    if (screen === "tools") void checkBackend();
+  }, [screen]);
+
   async function checkBackend() {
     if (!API_URL) {
       setApiStatus("Missing API URL");
@@ -268,7 +275,7 @@ export default function App() {
         break;
       case "settings":
         setScreen("tools");
-        say("Opening settings in the developer view. Say user view to return.");
+        say("Opening the demo view. Say user view to return.");
         break;
       case "userView":
         setScreen("home");
@@ -325,14 +332,14 @@ export default function App() {
     <SafeAreaView style={styles.safeArea}>
       <ViewToggle
         label="User view"
-        hint="Switches to the simple user view with the speak button."
+        hint="Switches to the user view that listens for voice commands."
         onPress={() => setScreen("home")}
       />
       <ScrollView contentContainerStyle={styles.container}>
         <Text style={styles.eyebrow}>ACCESSIBLE MOBILITY</Text>
         <Text style={styles.title}>Waypoint</Text>
         <Text style={styles.subtitle}>
-          Your low-vision navigation MVP
+          Demo view: everything behind the user view
         </Text>
 
         <View
@@ -347,6 +354,15 @@ export default function App() {
           <Text style={[styles.statusText, bodyText]}>
             Navigation:{" "}
             {!navigationActive ? "Stopped" : guidance.state ? "Following saved route" : "Demo directions"}
+          </Text>
+          <Text style={[styles.statusText, bodyText]}>
+            Microphone: {voice.status}
+          </Text>
+          <Text style={[styles.statusText, bodyText]}>
+            SOS: {sos.state.phase === "idle" ? "Not active" : sos.state.phase}
+          </Text>
+          <Text style={[styles.statusText, bodyText]}>
+            Emergency contact: {settings.emergencyContact?.name ?? "none (demo 911)"}
           </Text>
           <Text style={[styles.statusText, bodyText]}>
             IMU recording:{" "}
@@ -379,32 +395,20 @@ export default function App() {
           </View>
         )}
 
-        <Text style={styles.sectionTitle}>Fall detection</Text>
-        <ActionButton
-          label="Start Fall Detection"
-          hint="Starts continuous fall detection model inference."
-          onPress={() => {
-            void fallDetector.start();
-          }}
-          disabled={fallDetector.running || imu.recording}
-          primary
-        />
-        <ActionButton
-          label="Stop Fall Detection"
-          onPress={fallDetector.stop}
-          disabled={!fallDetector.running}
-        />
-        <TrialCounters />
+        <View
+          accessible
+          accessibilityLiveRegion="polite"
+          style={styles.messageCard}
+        >
+          <Text style={styles.sectionTitle}>Latest update</Text>
+          <Text style={[styles.message, bodyText]}>{message}</Text>
+        </View>
 
-        <Text style={styles.sectionTitle}>Voice</Text>
-        <Text style={[styles.statusText, bodyText]}>Microphone: {voice.status}</Text>
-        {__DEV__ && (
-          <ActionButton
-            label={voiceSimulator ? "Hide Voice Test Box" : "Show Voice Test Box"}
-            hint="Adds a text box to the user view for testing voice commands without a microphone."
-            onPress={() => setVoiceSimulator((on) => !on)}
-          />
-        )}
+        <Text style={styles.sectionTitle}>Map</Text>
+        <RouteMap
+          route={guidance.state?.route ?? viewedRoute ?? selectedRoute}
+          progress={guidance.state}
+        />
 
         <Text style={styles.sectionTitle}>Navigation</Text>
         <Text style={[styles.statusText, bodyText]}>
@@ -437,12 +441,40 @@ export default function App() {
           </>
         )}
 
-        <Text style={styles.sectionTitle}>Routes</Text>
+        <Text style={styles.sectionTitle}>Saved routes</Text>
         <RoutePanel
           onMessage={handleImuMessage}
           activeRouteId={selectedRoute?.id ?? null}
           onUseRoute={setSelectedRoute}
+          onViewRoute={setViewedRoute}
         />
+
+        <Text style={styles.sectionTitle}>Fall detection</Text>
+        <ActionButton
+          label="Start Fall Detection"
+          hint="Starts continuous fall detection model inference."
+          onPress={() => {
+            void fallDetector.start();
+          }}
+          disabled={fallDetector.running || imu.recording}
+          primary
+        />
+        <ActionButton
+          label="Stop Fall Detection"
+          onPress={fallDetector.stop}
+          disabled={!fallDetector.running}
+        />
+        <TrialCounters />
+
+        <Text style={styles.sectionTitle}>Voice</Text>
+        <Text style={[styles.statusText, bodyText, styles.helpText]}>{HELP_TEXT}</Text>
+        {__DEV__ && (
+          <ActionButton
+            label={voiceSimulator ? "Hide Voice Test Box" : "Show Voice Test Box"}
+            hint="Adds a text box to the user view for testing voice commands without a microphone."
+            onPress={() => setVoiceSimulator((on) => !on)}
+          />
+        )}
 
         <Text style={styles.sectionTitle}>IMU data collection</Text>
         <ImuCollectionPanel
@@ -468,20 +500,11 @@ export default function App() {
         <Text style={styles.sectionTitle}>Settings</Text>
         <SettingsPanel />
 
-        <View
-          accessible
-          accessibilityLiveRegion="polite"
-          style={styles.messageCard}
-        >
-          <Text style={styles.sectionTitle}>Latest update</Text>
-          <Text style={[styles.message, bodyText]}>{message}</Text>
-        </View>
-
         <Text style={styles.disclaimer}>
-          Prototype only. No real route guidance or obstacle detection is
-          available yet. Sensor recordings are experimental research data,
-          saved on this device as CSV files. They are uploaded only when you
-          tap Upload to Backend.
+          Prototype only. Route guidance replays recorded steps and compass
+          headings. It does not know your true position and cannot detect
+          obstacles. SOS never places a call. Sensor recordings are saved on
+          this device and uploaded only when you tap Upload to Backend.
         </Text>
       </ScrollView>
     </SafeAreaView>
@@ -541,6 +564,10 @@ const styles = StyleSheet.create({
     backgroundColor: "#E8F0FE",
     borderRadius: 16,
     padding: 16,
+  },
+  helpText: {
+    marginTop: 0,
+    marginBottom: 12,
   },
   message: {
     fontSize: 16,

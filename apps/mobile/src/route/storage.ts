@@ -38,6 +38,9 @@ export function isRoute(value: unknown): value is Route {
     typeof r.totalSteps === "number" &&
     Array.isArray(r.legs) &&
     r.legs.every(isLeg) &&
+    (r.origin === undefined ||
+      (typeof r.origin?.latitude === "number" &&
+        typeof r.origin?.longitude === "number")) &&
     (r.notes === undefined || typeof r.notes === "string")
   );
 }

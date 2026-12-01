@@ -15,6 +15,8 @@ export interface RoutePanelProps {
   /** The route navigation will follow. */
   activeRouteId?: string | null;
   onUseRoute?: (route: Route | null) => void;
+  /** Called when a route is opened, so the map can draw it. */
+  onViewRoute?: (route: Route) => void;
 }
 
 function getCardinalDirection(headingDeg: number): string {
@@ -23,7 +25,7 @@ function getCardinalDirection(headingDeg: number): string {
   return directions[index];
 }
 
-export function RoutePanel({ onMessage, activeRouteId, onUseRoute }: RoutePanelProps) {
+export function RoutePanel({ onMessage, activeRouteId, onUseRoute, onViewRoute }: RoutePanelProps) {
   const [routes, setRoutes] = useState<Route[]>([]);
   const [selectedRoute, setSelectedRoute] = useState<Route | null>(null);
   const [statusMessage, setStatusMessage] = useState<string>("");
@@ -43,6 +45,7 @@ export function RoutePanel({ onMessage, activeRouteId, onUseRoute }: RoutePanelP
   const recorder = useRouteRecorder((savedRoute) => {
     refreshList();
     setSelectedRoute(savedRoute);
+    onViewRoute?.(savedRoute);
     const msg = `Route "${savedRoute.name}" saved with ${savedRoute.totalSteps} steps in ${savedRoute.legs.length} legs.`;
     setStatusMessage(msg);
     onMessage?.(msg);
@@ -119,6 +122,7 @@ export function RoutePanel({ onMessage, activeRouteId, onUseRoute }: RoutePanelP
       onMessage?.(msg);
       refreshList();
       setSelectedRoute(result.route);
+      onViewRoute?.(result.route);
     } else {
       const msg = `Failed to save route: ${result.error}`;
       setStatusMessage(msg);
@@ -130,6 +134,7 @@ export function RoutePanel({ onMessage, activeRouteId, onUseRoute }: RoutePanelP
     const loaded = loadRoute(id);
     if (loaded) {
       setSelectedRoute(loaded);
+      onViewRoute?.(loaded);
       const msg = `Loaded route: "${loaded.name}".`;
       setStatusMessage(msg);
       onMessage?.(msg);

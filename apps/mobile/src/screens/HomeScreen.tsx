@@ -97,8 +97,8 @@ export function HomeScreen({
       {/* No way out of the SOS screen except answering it. */}
       {!sos && (
         <ViewToggle
-          label="Dev view"
-          hint="Switches to the developer view with settings, sensors and test tools."
+          label="Demo view"
+          hint="Switches to the demo view with the map, saved routes, settings and test tools."
           onPress={onOpenDevView}
           onDark
         />

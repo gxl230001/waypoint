@@ -55,6 +55,7 @@ export function useRouteRecorder(
   const liveHeadingRef = useRef<number>(0);
   const lastCumulativeStepsRef = useRef<number>(0);
   const totalRecordedStepsRef = useRef<number>(0);
+  const originRef = useRef<Route["origin"]>(undefined);
 
   const headingSubRef = useRef<{ remove: () => void } | null>(null);
   const pedometerSubRef = useRef<{ remove: () => void } | null>(null);
@@ -151,6 +152,7 @@ export function useRouteRecorder(
         version: 1,
         legs,
         totalSteps,
+        origin: originRef.current,
         notes: isInterrupted
           ? "Interrupted: app moved to background during recording."
           : undefined,
@@ -212,6 +214,16 @@ export function useRouteRecorder(
     // Initialize recording session
     routeNameRef.current = name.trim() || `Route ${new Date().toLocaleTimeString()}`;
     segmenterRef.current = new RouteSegmenter();
+    // Saved only so the map can draw the route. Recording works without it.
+    originRef.current = undefined;
+    const segmenter = segmenterRef.current;
+    void Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High })
+      .then(({ coords }) => {
+        if (segmenterRef.current === segmenter) {
+          originRef.current = { latitude: coords.latitude, longitude: coords.longitude };
+        }
+      })
+      .catch(() => {});
     lastCumulativeStepsRef.current = 0;
     totalRecordedStepsRef.current = 0;
     isRecordingRef.current = true;

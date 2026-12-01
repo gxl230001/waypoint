@@ -20,6 +20,8 @@ export interface Route {
   version: 1;
   legs: Leg[];
   totalSteps: number;
+  /** Where recording started, used only to draw the route on a map. */
+  origin?: { latitude: number; longitude: number };
   notes?: string;
 }
 

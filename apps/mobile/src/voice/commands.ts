@@ -31,7 +31,7 @@ const RULES: ReadonlyArray<{ command: VoiceCommand; pattern: RegExp }> = [
   },
   { command: "repeat", pattern: /\b(repeat|say that again|again|what did you say)\b/ },
   { command: "userView", pattern: /\b(user view|main screen|home screen|go home|go back)\b/ },
-  { command: "settings", pattern: /\b(settings?|options|preferences)\b/ },
+  { command: "settings", pattern: /\b(settings?|options|preferences|demo view)\b/ },
   { command: "status", pattern: /\b(status|where am i|what is happening)\b/ },
   { command: "stopNavigation", pattern: /\b(stop|end|pause|quit)\b/ },
   { command: "startNavigation", pattern: /\b(start|begin|go|navigate|navigation)\b/ },
