@@ -48,7 +48,7 @@ export default function App() {
   });
   const [fallAlert, setFallAlert] = useState<{ probability: number } | null>(null);
   const [message, setMessage] = useState(
-    "Welcome. Hold to chat, or start navigation."
+    "Welcome. Tap the button or say start navigation."
   );
 
   const sosTriggerRef = useRef<(reason?: SosReason) => void>(() => {});
@@ -202,8 +202,8 @@ export default function App() {
     speak(text, "info", { force: true });
   }
 
-  // "Hold to chat" does not take voice input. It opens the navigation view and
-  // reads out the navigation details (and repeats them if already navigating).
+  // The big button does not take voice input (the microphone is always on). It
+  // starts navigation and reads the details, or repeats them if already running.
   function handleSpeakPress() {
     cue("confirm");
     if (sosActive) return;

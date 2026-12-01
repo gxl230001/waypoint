@@ -114,12 +114,12 @@ function IdleChat({
         style={styles.micHitArea}
         onPress={onSpeakPress}
         accessibilityRole="button"
-        accessibilityLabel={listening ? "Listening" : "Hold to chat"}
+        accessibilityLabel={listening ? "Start navigation. Listening for voice commands" : "Start navigation"}
         accessibilityHint="Starts navigation and reads out the directions."
         accessibilityState={{ busy: listening }}
         activeOpacity={0.85}
       >
-        <ArcLabel text={listening ? "listening..." : "hold to chat"} />
+        <ArcLabel text={"tap to start"} />
         <View
           style={[styles.micCircle, listening && styles.micCircleListening]}
         >
