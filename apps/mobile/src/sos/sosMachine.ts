@@ -19,6 +19,8 @@
  */
 export const COUNTDOWN_SECONDS = 10;
 export const CONFIRM_SECONDS = 10;
+/** Longest the countdown waits for a prompt to finish, if speech gets stuck. */
+export const MAX_PROMPT_HOLD_MS = 15_000;
 
 export type SosReason = "manual" | "fall" | "voice";
 
@@ -54,7 +56,7 @@ export type SosState =
 
 export type SosAction =
   | { type: "trigger"; reason: SosReason; target: SosTarget; nowMs: number }
-  | { type: "tick"; nowMs: number }
+  | { type: "tick"; nowMs: number; prompting?: boolean }
   | { type: "confirm" }
   | { type: "cancel" }
   | { type: "dismiss" };
@@ -98,6 +100,16 @@ export function sosReducer(state: SosState, action: SosAction): SosState {
     }
 
     case "tick": {
+      // The time to answer starts after the opening prompt has been spoken.
+      if (
+        action.prompting &&
+        (state.phase === "countdown" || state.phase === "confirm")
+      ) {
+        const full = state.phase === "countdown" ? COUNTDOWN_SECONDS : CONFIRM_SECONDS;
+        if (state.secondsLeft === full) {
+          return { ...state, endsAtMs: action.nowMs + full * 1000 };
+        }
+      }
       if (state.phase === "countdown") {
         const left = secondsUntil(state.endsAtMs, action.nowMs);
         if (left > 0) {
@@ -166,8 +178,8 @@ export function describeTransition(
   if (prev.phase === "idle" && next.phase === "countdown") {
     return {
       speech:
-        `Emergency help requested. Calling ${targetLabel(next.target)} in ` +
-        `${next.secondsLeft} seconds. Say I am okay, or tap I'm OK, to cancel.`,
+        `S O S. Calling ${next.target.name} in ${next.secondsLeft} seconds. ` +
+        `To cancel, say I am okay.`,
       haptic: "warning",
     };
   }
@@ -182,8 +194,7 @@ export function describeTransition(
   if (next.phase === "confirm" && prev.phase === "countdown") {
     return {
       speech:
-        `Do you need help? Say yes to call ${targetLabel(next.target)}, or say I am okay to ` +
-        `cancel. Calling automatically in ${next.secondsLeft} seconds.`,
+        `Do you need help? Say yes to call, or I am okay to cancel.`,
       haptic: "warning",
     };
   }

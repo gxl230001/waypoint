@@ -142,7 +142,7 @@ test("the demo call text always says no real call was placed", () => {
 test("the countdown announces itself and the target", () => {
   const next = run([trigger]);
   const effect = describeTransition(IDLE, next);
-  assert.match(effect?.speech ?? "", /Emergency help requested/);
+  assert.match(effect?.speech ?? "", /S O S/);
   assert.match(effect?.speech ?? "", /911/);
   assert.equal(effect?.haptic, "warning");
 });
@@ -167,4 +167,29 @@ test("cancelling is announced", () => {
 test("no effect when nothing changed", () => {
   const running = run([trigger]);
   assert.equal(describeTransition(running, running), null);
+});
+
+test("the countdown waits while the opening prompt is being spoken", () => {
+  const started = sosReducer(IDLE, {
+    type: "trigger",
+    reason: "fall",
+    target: resolveTarget(null),
+    nowMs: 0,
+  });
+  const held = sosReducer(started, { type: "tick", nowMs: 6000, prompting: true });
+  assert.equal(held.phase === "countdown" && held.secondsLeft, 10);
+  const after = sosReducer(held, { type: "tick", nowMs: 7000, prompting: false });
+  assert.equal(after.phase === "countdown" && after.secondsLeft, 9);
+});
+
+test("later countdown numbers do not pause the countdown", () => {
+  let state = sosReducer(IDLE, {
+    type: "trigger",
+    reason: "fall",
+    target: resolveTarget(null),
+    nowMs: 0,
+  });
+  state = sosReducer(state, { type: "tick", nowMs: 5000 });
+  state = sosReducer(state, { type: "tick", nowMs: 6000, prompting: true });
+  assert.equal(state.phase === "countdown" && state.secondsLeft, 4);
 });

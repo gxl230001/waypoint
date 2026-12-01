@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   describeTransition,
   IDLE,
+  MAX_PROMPT_HOLD_MS,
   resolveTarget,
   sosReducer,
   type HapticKind,
@@ -16,6 +17,8 @@ export type SosEffects = {
   haptic: (kind: HapticKind) => void;
   /** The saved emergency contact, or null to use the default demo number. */
   getContact: () => SosContact | null;
+  /** True while the app is speaking. Holds the countdown during a prompt. */
+  isSpeaking?: () => boolean;
 };
 
 export type UseSos = {
@@ -50,11 +53,16 @@ export function useSos(effects: SosEffects): UseSos {
 
   useEffect(() => {
     if (!active) return;
+    const phaseStartedAt = Date.now();
     const timer = setInterval(() => {
-      apply({ type: "tick", nowMs: Date.now() });
+      const nowMs = Date.now();
+      const prompting =
+        nowMs - phaseStartedAt < MAX_PROMPT_HOLD_MS &&
+        (effectsRef.current.isSpeaking?.() ?? false);
+      apply({ type: "tick", nowMs, prompting });
     }, 250);
     return () => clearInterval(timer);
-  }, [active, apply]);
+  }, [active, state.phase, apply]);
 
   const trigger = useCallback(
     (reason: SosReason = "manual") => {

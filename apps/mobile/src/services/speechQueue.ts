@@ -47,6 +47,8 @@ export class SpeechQueue {
   private generation = 0;
   /** When speech last started or finished. Used to ignore the speaker's own echo. */
   private lastActiveAt = Number.NEGATIVE_INFINITY;
+  /** What was said recently, so the microphone can recognize its own echo. */
+  private history: { text: string; endedAt: number | null }[] = [];
 
   constructor(engine: SpeechEngine, options: SpeechQueueOptions = {}) {
     this.engine = engine;
@@ -100,6 +102,20 @@ export class SpeechQueue {
     if (this.speaking) this.engine.stop();
     this.speaking = null;
     this.lastActiveAt = this.now();
+    this.endHistory();
+  }
+
+  /** Texts being spoken now, or that finished within the last `ms`. */
+  recentTexts(ms: number): string[] {
+    const now = this.now();
+    return this.history
+      .filter((h) => h.endedAt === null || now - h.endedAt < ms)
+      .map((h) => h.text);
+  }
+
+  private endHistory(): void {
+    const now = this.now();
+    for (const h of this.history) h.endedAt ??= now;
   }
 
   getLastSpoken(): string | null {
@@ -127,11 +143,14 @@ export class SpeechQueue {
     this.lastActiveAt = this.now();
     this.lastSpoken = utterance.text;
     this.recent.set(utterance.text, this.now());
+    this.endHistory(); // anything interrupted by this utterance ends now
+    this.history = [...this.history.slice(-7), { text: utterance.text, endedAt: null }];
 
     const finish = () => {
       if (generation !== this.generation) return;
       this.speaking = null;
       this.lastActiveAt = this.now();
+      this.endHistory();
       const next = this.pending;
       this.pending = null;
       if (next) this.start(next);

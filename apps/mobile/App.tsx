@@ -24,7 +24,13 @@ import { HELP_TEXT, parseCommand } from "./src/voice/commands";
 import { useVoiceInput } from "./src/voice/useVoiceInput";
 import { routeTranscript } from "./src/voice/voiceRouter";
 import { cue } from "./src/services/haptics";
-import { isSpeakingOrJustSpoke, speak, stopSpeaking } from "./src/services/speech";
+import {
+  isSpeaking,
+  isSpeakingOrJustSpoke,
+  recentSpeech,
+  speak,
+  stopSpeaking,
+} from "./src/services/speech";
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
 
@@ -66,6 +72,7 @@ export default function App() {
       cue(kind === "tick" ? "straight" : kind === "warning" ? "hazard" : "confirm");
     },
     getContact: () => getSettings().emergencyContact,
+    isSpeaking,
   });
   sosTriggerRef.current = sos.trigger;
 
@@ -99,6 +106,7 @@ export default function App() {
     const action = routeTranscript(text, isFinal, {
       sosPhase: sos.state.phase,
       assistantSpeaking: isSpeakingOrJustSpoke(),
+      echoTexts: recentSpeech(),
     });
     if (action === null) return;
 

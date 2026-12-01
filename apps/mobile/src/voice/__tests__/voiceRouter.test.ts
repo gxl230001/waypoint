@@ -32,10 +32,11 @@ test("SOS replies: done dismisses the final popup", () => {
   assert.equal(parseSosReply("banana", "called"), null);
 });
 
-test("ignores everything while the app itself is speaking", () => {
-  const speaking = { ...sos("countdown"), assistantSpeaking: true };
-  assert.equal(routeTranscript("I am okay", true, speaking), null);
-  assert.equal(routeTranscript("start navigation", true, { ...idle, assistantSpeaking: true }), null);
+test("ignores ordinary commands while the app itself is speaking", () => {
+  assert.equal(
+    routeTranscript("start navigation", true, { sosPhase: "idle", assistantSpeaking: true }),
+    null
+  );
 });
 
 test("during SOS, partial results already count and other commands are ignored", () => {
@@ -65,4 +66,36 @@ test("when idle, long conversation and unknown phrases are ignored", () => {
   );
   assert.equal(routeTranscript("banana", true, idle), null);
   assert.equal(routeTranscript("", true, idle), null);
+});
+
+const countdownPrompt =
+  "S O S. Calling emergency services (911, demo) in 10 seconds. To cancel, say I am okay.";
+const confirmPrompt = "Do you need help? Say yes to call, or I am okay to cancel.";
+
+test("the app's own prompts cannot cancel or confirm SOS", () => {
+  for (const [sosPhase, prompt] of [
+    ["countdown", countdownPrompt],
+    ["confirm", confirmPrompt],
+  ] as const) {
+    for (const heard of [prompt, "I'm OK", "i am okay", "cancel", "yes", "help"]) {
+      const action = routeTranscript(heard, false, {
+        sosPhase,
+        assistantSpeaking: true,
+        echoTexts: [prompt],
+      });
+      assert.equal(action, null, `${sosPhase}: "${heard}"`);
+    }
+  }
+});
+
+test("a cancel the app is not saying works while it is speaking", () => {
+  const during = (heard: string, echo: string) =>
+    routeTranscript(heard, false, {
+      sosPhase: "countdown",
+      assistantSpeaking: true,
+      echoTexts: [echo],
+    });
+  const cancel = { type: "sosReply", reply: "cancel" };
+  assert.deepEqual(during("5 I'm okay", "5"), cancel);
+  assert.deepEqual(during("stop", countdownPrompt), cancel);
 });

@@ -53,6 +53,16 @@ export function lastSpoken(): string | null {
   return queue.getLastSpoken();
 }
 
+/** What the app is saying now or said within the last `ms`. */
+export function recentSpeech(ms = 2000): string[] {
+  return queue.recentTexts(ms);
+}
+
+/** True while an utterance is being spoken or waiting to be spoken. */
+export function isSpeaking(): boolean {
+  return queue.isBusy();
+}
+
 /** True while the app is speaking, and for `ms` afterwards (default 700). */
 export function isSpeakingOrJustSpoke(ms = 700): boolean {
   return !queue.isQuietFor(ms);

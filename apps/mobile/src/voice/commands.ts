@@ -62,31 +62,53 @@ export const HELP_TEXT =
 export type SosPhase = "idle" | "countdown" | "confirm" | "called";
 export type SosReply = "confirm" | "cancel" | "dismiss";
 
+// Written in canonical form: see canonicalReply.
 const SOS_CANCEL =
-  /\b(cancel sos|false alarm|i am okay|im okay|i am ok|im ok|i am fine|im fine|i am alright|im alright|cancel|no|stop)\b/;
-const SOS_CONFIRM = /\b(yes|yeah|yep|call|help|help me|need help)\b/;
-const SOS_DISMISS = /\b(done|ok|okay|close|dismiss|thanks|thank you)\b/;
+  /\b(cancel sos|false alarm|im okay|im fine|im alright|cancel|no|stop)\b/g;
+const SOS_CONFIRM = /\b(yes|yeah|yep|call|help me|need help|help)\b/g;
+const SOS_DISMISS = /\b(done|okay|close|dismiss|thanks|thank you)\b/g;
+
+/** One spelling for the ways a recognizer can write the same reply. */
+function canonicalReply(text: string): string {
+  return normalizeSpeech(text)
+    .replace(/\bi am\b/g, "im")
+    .replace(/\bok\b/g, "okay")
+    .replace(/\ball right\b/g, "alright");
+}
 
 /**
  * What a spoken reply means while the SOS flow is on screen. Returns null for
  * anything that is not a clear answer, so background talk is ignored. Cancel
  * is checked first so "no, I am okay" can never start a call.
+ *
+ * `echoTexts` is what the app itself is saying. A reply phrase that appears in
+ * it is ignored, because the microphone cannot tell it apart from the speaker.
+ * Without this the prompt "say yes to call" could confirm its own question.
+ * Other reply phrases still work while the app is talking.
  */
-export function parseSosReply(text: string, phase: SosPhase): SosReply | null {
-  const normalized = normalizeSpeech(text);
+export function parseSosReply(
+  text: string,
+  phase: SosPhase,
+  echoTexts: readonly string[] = []
+): SosReply | null {
+  const normalized = canonicalReply(text);
   if (normalized === "") return null;
+  const echoes = echoTexts.map((t) => ` ${canonicalReply(t)} `);
+
+  const heard = (pattern: RegExp) =>
+    (normalized.match(pattern) ?? []).some(
+      (phrase) => !echoes.some((echo) => echo.includes(` ${phrase} `))
+    );
 
   if (phase === "countdown") {
-    return SOS_CANCEL.test(normalized) ? "cancel" : null;
+    return heard(SOS_CANCEL) ? "cancel" : null;
   }
   if (phase === "confirm") {
-    if (SOS_CANCEL.test(normalized)) return "cancel";
-    return SOS_CONFIRM.test(normalized) ? "confirm" : null;
+    if (heard(SOS_CANCEL)) return "cancel";
+    return heard(SOS_CONFIRM) ? "confirm" : null;
   }
   if (phase === "called") {
-    return SOS_DISMISS.test(normalized) || SOS_CANCEL.test(normalized)
-      ? "dismiss"
-      : null;
+    return heard(SOS_DISMISS) || heard(SOS_CANCEL) ? "dismiss" : null;
   }
   return null;
 }

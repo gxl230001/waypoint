@@ -3,8 +3,9 @@
  * with no Expo imports so it can be unit tested in Node.
  *
  * The microphone is open all the time, so this is deliberately cautious:
- * - it ignores anything heard while the app is speaking (its own voice),
  * - while SOS is on screen it only accepts clear answers to the SOS prompt,
+ *   and ignores reply phrases that the app itself is saying,
+ * - otherwise it ignores anything heard while the app is speaking,
  * - otherwise it only acts on finished, short phrases, and stays silent on
  *   anything it does not understand instead of nagging.
  */
@@ -22,6 +23,8 @@ export type VoiceContext = {
   sosPhase: SosPhase;
   /** True while the app is speaking, or just stopped speaking. */
   assistantSpeaking: boolean;
+  /** What the app is saying or just said, used to filter SOS replies. */
+  echoTexts?: readonly string[];
 };
 
 export type VoiceAction =
@@ -33,15 +36,14 @@ export function routeTranscript(
   isFinal: boolean,
   context: VoiceContext
 ): VoiceAction | null {
-  if (context.assistantSpeaking) return null;
-
   if (context.sosPhase !== "idle") {
     // Interim results are fine here: "I am okay" should work right away.
-    const reply = parseSosReply(text, context.sosPhase);
+    // This works even while the app is talking, so a cancel is not lost.
+    const reply = parseSosReply(text, context.sosPhase, context.echoTexts);
     return reply ? { type: "sosReply", reply } : null;
   }
 
-  if (!isFinal) return null;
+  if (context.assistantSpeaking || !isFinal) return null;
   const words = text.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0 || words.length > MAX_COMMAND_WORDS) return null;
 
