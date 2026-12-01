@@ -4,7 +4,9 @@ A mobile navigation assistance MVP for blind and low-vision users.
 
 The current demo includes a React Native mobile app built with Expo and a FastAPI backend. It supports demo navigation controls, basic speech and haptic feedback, labeled IMU data collection (saved as CSV on the phone, optionally uploaded to the backend), and backend health checks.
 
-**Note:** Real route guidance, obstacle detection, and trained IMU model inference are not implemented yet.
+A trained fall detection model runs on the backend (`POST /api/v1/fall/predict`). The phone sends it a 2 second window of motion data.
+
+**Note:** Obstacle detection is not implemented. SOS is a demo: no call or message is ever sent.
 
 ## 1. Project Structure
 
@@ -70,19 +72,9 @@ From the repository root:
 ```bash
 cd apps/mobile
 npm install
-npx expo install
 ```
 
-Install the Expo packages used by the application:
-
-```bash
-npx expo install expo-haptics expo-sensors expo-speech expo-file-system expo-sharing expo-keep-awake
-```
-
-`expo-file-system`, `expo-sharing` and `expo-keep-awake` are used by IMU data
-collection. The file code uses the `File` / `Directory` / `Paths` API of
-`expo-file-system`, which is the default API in Expo SDK 54 and newer. Check
-your SDK with `npx expo --version` or the `expo` entry in `package.json`.
+`npm install` installs every package the app needs.
 
 ### Configure Environment Variables
 
@@ -152,16 +144,12 @@ python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-If `requirements.txt` does not exist in the repository yet, install FastAPI directly:
-
-```bash
-pip install "fastapi[standard]"
-```
+`python -m fastapi` makes sure the copy in `.venv` is used, even if another `fastapi` command is installed on your machine.
 
 Start the backend:
 
 ```bash
-fastapi dev main.py --host 0.0.0.0 --port 8000
+python -m fastapi dev main.py --host 0.0.0.0 --port 8000
 ```
 
 Keep this terminal running while using the mobile application.
@@ -426,7 +414,6 @@ From `apps/mobile/`:
 
 ```bash
 npm install
-npx expo install expo-haptics expo-sensors expo-speech expo-file-system expo-sharing expo-keep-awake
 ```
 
 From `backend/`, with the virtual environment activated:
